@@ -1,8 +1,17 @@
 package com.example.aftermath.gemas;
 
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.support.annotation.NonNull;
 import android.support.design.widget.FloatingActionButton;
 import android.support.design.widget.Snackbar;
+import android.support.v4.app.ActivityCompat;
 import android.support.v7.app.AppCompatActivity;
 import android.support.v7.widget.Toolbar;
 import android.util.Log;
@@ -14,41 +23,94 @@ import android.widget.TextView;
 
 public class MainActivity extends AppCompatActivity {
 
+    LocationManager locationManager;
+    LocationListener locationListener;
+
+    int counter = 0;
+    Button scan, result;
+    TextView coor1, coor2, coor3;
+
+    double poslat1, poslat2, poslat3, poslon1, poslon2, poslon3;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        final String TAG="Main Activity";
+        final String TAG = "Main Activity";
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         Toolbar toolbar = (Toolbar) findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
 
-        Button scan = findViewById(R.id.button_scan);
-        Button result = findViewById(R.id.button_result);
-        TextView coor1 = findViewById(R.id.tv_coor1);
-        TextView coor2 = findViewById(R.id.tv_coor2);
-        TextView coor3 = findViewById(R.id.tv_coor3);
+        scan = findViewById(R.id.button_scan);
+        result = findViewById(R.id.button_result);
+        coor1 = findViewById(R.id.tv_coor1);
+        coor2 = findViewById(R.id.tv_coor2);
+        coor3 = findViewById(R.id.tv_coor3);
 
+        locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
+        locationListener = new LocationListener() {
+            @Override
+            public void onLocationChanged(Location location) {
+                if(counter==1){
+                    coor1.setText("LATITUDE: "+location.getLatitude()+"\tLONGITUDE: "+location.getLongitude());
+                    poslat1 = location.getLatitude();
+                    poslon1 = location.getLongitude();
+                }else if(counter == 2){
+                    coor2.setText("LATITUDE: "+location.getLatitude()+"\tLONGITUDE: "+location.getLongitude());
+                    poslat2 = location.getLatitude();
+                    poslon2 = location.getLongitude();
+                }else if(counter == 3){
+                    coor3.setText("LATITUDE: "+location.getLatitude()+"\tLONGITUDE: "+location.getLongitude());
+                    poslat3 = location.getLatitude();
+                    poslon3 = location.getLongitude();
+                    counter=0;
+                }
+            }
+
+            @Override
+            public void onStatusChanged(String provider, int status, Bundle extras) {
+
+            }
+
+            @Override
+            public void onProviderEnabled(String provider) {
+
+            }
+
+            @Override
+            public void onProviderDisabled(String provider) {
+                Intent intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+            }
+        };
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+           requestPermissions(new String[]{
+                   Manifest.permission.ACCESS_COARSE_LOCATION,
+                   Manifest.permission.ACCESS_FINE_LOCATION,
+                   Manifest.permission.INTERNET
+           },10);
+            return;
+        }
+        configureGPS();
+
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        switch(requestCode){
+            case 10:
+                if(grantResults.length>0 && grantResults[0] == PackageManager.PERMISSION_GRANTED)
+                    configureGPS();
+                return;
+        }
+    }
+
+    private void configureGPS(){
         scan.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Log.d(TAG, "onClick: Button Scan Clicked");
+                counter++;
             }
         });
-        
-        result.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                Log.d(TAG, "onClick: Button Result Clicked");
-            }
-        });
-//        FloatingActionButton fab = (FloatingActionButton) findViewById(R.id.fab);
-//        fab.setOnClickListener(new View.OnClickListener() {
-//            @Override
-//            public void onClick(View view) {
-//                Snackbar.make(view, "Replace with your own action", Snackbar.LENGTH_LONG)
-//                        .setAction("Action", null).show();
-//            }
-//        });
+        locationManager.requestLocationUpdates("gps", 5000, 0, locationListener);
     }
 
     @Override
