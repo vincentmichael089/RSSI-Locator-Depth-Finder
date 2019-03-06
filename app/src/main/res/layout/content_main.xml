@@ -35,7 +35,7 @@
                 android:textSize="18sp"
                 android:layout_marginBottom="10sp"/>
             <TextView
-                android:id="@+id/et_coor1"
+                android:id="@+id/tv_coor1"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Undefined"
@@ -48,7 +48,7 @@
                 android:textSize="18sp"
                 android:layout_marginBottom="10sp"/>
             <TextView
-                android:id="@+id/et_coor2"
+                android:id="@+id/tv_coor2"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Undefined"
@@ -61,7 +61,7 @@
                 android:textSize="18sp"
                 android:layout_marginBottom="10sp"/>
             <TextView
-                android:id="@+id/et_coor3"
+                android:id="@+id/tv_coor3"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Undefined"
