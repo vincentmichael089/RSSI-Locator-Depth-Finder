@@ -29,15 +29,15 @@ public class MainActivity extends AppCompatActivity {
     int counter = 0;
     Button scan, result;
     TextView coor1, coor2, coor3;
-
+    Toolbar toolbar;
     double poslat1, poslat2, poslat3, poslon1, poslon2, poslon3;
+    private static final String TAG="Main Activity";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        final String TAG = "Main Activity";
-        super.onCreate(savedInstanceState);
+                super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        Toolbar toolbar = (Toolbar) findViewById(R.id.toolbar);
+        toolbar = findViewById(R.id.toolbar);
         setSupportActionBar(toolbar);
 
         scan = findViewById(R.id.button_scan);
@@ -46,26 +46,36 @@ public class MainActivity extends AppCompatActivity {
         coor2 = findViewById(R.id.tv_coor2);
         coor3 = findViewById(R.id.tv_coor3);
 
+        result.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Tetrahedron tetrahedron = new Tetrahedron();
+
+            }
+        });
+
         locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
         locationListener = new LocationListener() {
             @Override
             public void onLocationChanged(Location location) {
                 if(counter==1){
-                    coor1.setText("LATITUDE: "+location.getLatitude()+"\tLONGITUDE: "+location.getLongitude());
+                    Log.d(TAG, "onClick: counter "+counter);
+                    coor1.setText("LATITUDE: "+location.getLatitude()+"    LONGITUDE: "+location.getLongitude());
                     poslat1 = location.getLatitude();
                     poslon1 = location.getLongitude();
                 }else if(counter == 2){
-                    coor2.setText("LATITUDE: "+location.getLatitude()+"\tLONGITUDE: "+location.getLongitude());
+                    Log.d(TAG, "onClick: counter "+counter);
+                    coor2.setText("LATITUDE: "+location.getLatitude()+"    LONGITUDE: "+location.getLongitude());
                     poslat2 = location.getLatitude();
                     poslon2 = location.getLongitude();
                 }else if(counter == 3){
-                    coor3.setText("LATITUDE: "+location.getLatitude()+"\tLONGITUDE: "+location.getLongitude());
+                    Log.d(TAG, "onClick: counter "+counter);
+                    coor3.setText("LATITUDE: "+location.getLatitude()+"    LONGITUDE: "+location.getLongitude());
                     poslat3 = location.getLatitude();
                     poslon3 = location.getLongitude();
                     counter=0;
                 }
             }
-
             @Override
             public void onStatusChanged(String provider, int status, Bundle extras) {
 
@@ -90,7 +100,6 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         configureGPS();
-
     }
 
     @Override
@@ -108,9 +117,10 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onClick(View v) {
                 counter++;
+                locationManager.requestLocationUpdates("gps", 500, 1000, locationListener);
             }
         });
-        locationManager.requestLocationUpdates("gps", 5000, 0, locationListener);
+
     }
 
     @Override
@@ -134,4 +144,6 @@ public class MainActivity extends AppCompatActivity {
 
         return super.onOptionsItemSelected(item);
     }
+
+
 }
