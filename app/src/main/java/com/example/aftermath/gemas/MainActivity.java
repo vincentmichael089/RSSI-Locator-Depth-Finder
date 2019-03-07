@@ -49,8 +49,17 @@ public class MainActivity extends AppCompatActivity {
         result.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                Tetrahedron tetrahedron = new Tetrahedron();
+                Log.d(TAG, "onClick: Button Result Clicked");
+                    GPSDistanceConverter gpsDistanceConverter1 = new GPSDistanceConverter(poslat1, poslon1, poslat2, poslon2);
+                    GPSDistanceConverter gpsDistanceConverter2 = new GPSDistanceConverter(poslat1, poslon1, poslat3, poslon3);
+                    GPSDistanceConverter gpsDistanceConverter3 = new GPSDistanceConverter(poslat2, poslon2, poslat3, poslon3);
+                    Log.d(TAG, "onClick: Button Result Clicked : return true "+gpsDistanceConverter1.haversine()+" "+
+                            gpsDistanceConverter2.haversine()+" "+gpsDistanceConverter3.haversine());
 
+                    Tetrahedron tetrahedron = new Tetrahedron();
+                    tetrahedron.sets1(gpsDistanceConverter1.haversine());
+                    tetrahedron.sets2(gpsDistanceConverter2.haversine());
+                    tetrahedron.sets3(gpsDistanceConverter3.haversine());
             }
         });
 
