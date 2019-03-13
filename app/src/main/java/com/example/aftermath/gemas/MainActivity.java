@@ -142,6 +142,19 @@ public class MainActivity extends AppCompatActivity {
                     Log.d(TAG, "onClick: Button Result Clicked : return true "+gpsDistanceConverter1.haversine()+" "+
                             gpsDistanceConverter2.haversine()+" "+gpsDistanceConverter3.haversine());
 
+                    Tetrahedron tetrahedron = new Tetrahedron();
+                    tetrahedron.sets1(gpsDistanceConverter1.haversine());
+                    tetrahedron.sets2(gpsDistanceConverter2.haversine());
+                    tetrahedron.sets3(gpsDistanceConverter3.haversine());
+            }
+        });
+
+        locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
+        locationListener = new LocationListener() {
+            @Override
+            public void onLocationChanged(Location location) {
+                ///////////////////////////////////
+
                 Log.d(TAG, "onClick: LOOKING FOR NEARBY DEVICE");
 
                 //add remove all recycle data
@@ -168,18 +181,8 @@ public class MainActivity extends AppCompatActivity {
                     registerReceiver(mBroadcastReceiver3, intentFilter);
 
                 }
+                //////////////////////////////////
 
-                    Tetrahedron tetrahedron = new Tetrahedron();
-                    tetrahedron.sets1(gpsDistanceConverter1.haversine());
-                    tetrahedron.sets2(gpsDistanceConverter2.haversine());
-                    tetrahedron.sets3(gpsDistanceConverter3.haversine());
-            }
-        });
-
-        locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
-        locationListener = new LocationListener() {
-            @Override
-            public void onLocationChanged(Location location) {
                 if(counter==1){
                     Log.d(TAG, "onClick: counter "+counter);
                     coor1.setText("LATITUDE: "+location.getLatitude()+"    LONGITUDE: "+location.getLongitude());
