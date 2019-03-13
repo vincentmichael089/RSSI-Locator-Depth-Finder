@@ -106,10 +106,12 @@ public class MainActivity extends AppCompatActivity {
                 int strength = intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, Short.MIN_VALUE);
                 listBluetoothDevice.add(device);
                 arrayListStrength.add(strength);
-                Log.d(TAG, "onReceive: " + device.getName() + ": " + device.getAddress());
+                //Log.d(TAG, "onReceive: " + device.getName() + ": " + device.getAddress());
 
                 ModelDevices modelDevices = new ModelDevices(device.getName(), device.getAddress(), strength);
+                Log.d(TAG, "Devices : " +modelDevices.getNames()+" "+modelDevices.getAddress()+" "+modelDevices.getRSSI());
                 modelDevicesArrayList.add(modelDevices);
+
                 //##################################################################################################
                 //deviceListAdapter = new DeviceListAdapter(context, R.layout.adapter_device, listBluetoothDevice, arrayListStrength);
                 //lvDevice.setAdapter(deviceListAdapter);
@@ -167,9 +169,7 @@ public class MainActivity extends AppCompatActivity {
                     bluetoothAdapter.cancelDiscovery();
                     Log.d(TAG, "onClick: CANCEL DISCOVERY");
                     bluetoothAdapter.startDiscovery();
-
                     checkBluetoothPermission();
-
                     IntentFilter intentFilter= new IntentFilter(BluetoothDevice.ACTION_FOUND);
                     registerReceiver(mBroadcastReceiver3, intentFilter);
                 }
