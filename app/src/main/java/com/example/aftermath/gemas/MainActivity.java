@@ -15,8 +15,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.support.annotation.NonNull;
-import android.support.design.widget.FloatingActionButton;
-import android.support.design.widget.Snackbar;
 import android.support.v4.app.ActivityCompat;
 import android.support.v7.app.AppCompatActivity;
 import android.support.v7.widget.Toolbar;
@@ -44,6 +42,8 @@ public class MainActivity extends AppCompatActivity {
     BluetoothAdapter bluetoothAdapter;
     public ArrayList<BluetoothDevice> listBluetoothDevice = new ArrayList<>();
     public ArrayList arrayListStrength = new ArrayList();
+
+    public ArrayList<ModelDevices> modelDevicesArrayList = new ArrayList<>();
 
     private final BroadcastReceiver mBroadcastReceiver = new BroadcastReceiver() {
         public void onReceive(Context context, Intent intent) {
@@ -105,11 +105,11 @@ public class MainActivity extends AppCompatActivity {
                 BluetoothDevice device = intent.getParcelableExtra (BluetoothDevice.EXTRA_DEVICE);
                 int strength = intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, Short.MIN_VALUE);
                 listBluetoothDevice.add(device);
-                ////
                 arrayListStrength.add(strength);
-
                 Log.d(TAG, "onReceive: " + device.getName() + ": " + device.getAddress());
 
+                ModelDevices modelDevices = new ModelDevices(device.getName(), device.getAddress(), strength);
+                modelDevicesArrayList.add(modelDevices);
                 //##################################################################################################
                 //deviceListAdapter = new DeviceListAdapter(context, R.layout.adapter_device, listBluetoothDevice, arrayListStrength);
                 //lvDevice.setAdapter(deviceListAdapter);
