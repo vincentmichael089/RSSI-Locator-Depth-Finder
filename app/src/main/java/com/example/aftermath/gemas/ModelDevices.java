@@ -1,4 +1,5 @@
 package com.example.aftermath.gemas;
+import java.lang.Math;
 
 public class ModelDevices {
     private String names, address;
@@ -6,7 +7,6 @@ public class ModelDevices {
     private double RSSIConvert;
     private double a = 0.0000004896135;
     private double b = 3.779668;
-
 
     ModelDevices(String names, String address, int RSSI){
         this.names = names;
