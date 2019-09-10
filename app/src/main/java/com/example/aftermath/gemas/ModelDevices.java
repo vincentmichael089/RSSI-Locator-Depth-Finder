@@ -3,11 +3,16 @@ package com.example.aftermath.gemas;
 public class ModelDevices {
     private String names, address;
     private int RSSI;
+    private double RSSIConvert;
+    private double a = 0.0000004896135;
+    private double b = 3.779668;
+
 
     ModelDevices(String names, String address, int RSSI){
         this.names = names;
         this.address = address;
         this.RSSI = RSSI;
+        this.RSSIConvert = a*Math.pow(RSSI,b);
     }
     public String getNames() {
         return names;
@@ -27,6 +32,10 @@ public class ModelDevices {
 
     public int getRSSI() {
         return RSSI;
+    }
+
+    public double getRSSIConvert(){
+        return RSSIConvert;
     }
 
     public void setRSSI(int RSSI) {
