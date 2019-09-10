@@ -148,6 +148,7 @@ public class MainActivity extends AppCompatActivity {
                     tetrahedron.sets1(gpsDistanceConverter1.haversine());
                     tetrahedron.sets2(gpsDistanceConverter2.haversine());
                     tetrahedron.sets3(gpsDistanceConverter3.haversine());
+
             }
         });
 
@@ -156,10 +157,9 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onLocationChanged(Location location) {
                 ///////////////////////////////////
-
                 Log.d(TAG, "onClick: LOOKING FOR NEARBY DEVICE");
 
-                //add remove all recycle data
+                //add remove all recycle data TOLONG INI SEPERTINYA GAPERLU DI CLEAR KARNA BUTUH DATA 3X PENARIKAN, tapi perlu di clear sesudah result
                 if(!listBluetoothDevice.isEmpty()) {
                     listBluetoothDevice.clear();
                     arrayListStrength.clear();
@@ -179,7 +179,6 @@ public class MainActivity extends AppCompatActivity {
                     bluetoothAdapter.startDiscovery();
                     IntentFilter intentFilter= new IntentFilter(BluetoothDevice.ACTION_FOUND);
                     registerReceiver(mBroadcastReceiver3, intentFilter);
-
                 }
                 //////////////////////////////////
 
@@ -264,7 +263,8 @@ public class MainActivity extends AppCompatActivity {
 
         //noinspection SimplifiableIfStatement
         if (id == R.id.action_refresh) {
-            return true;
+            finish();
+            startActivity(getIntent());
         }
 
         return super.onOptionsItemSelected(item);
@@ -275,7 +275,6 @@ public class MainActivity extends AppCompatActivity {
             int permissionCheck = this.checkSelfPermission("Manifest.permission.ACCESS_FINE_LOCATION");
             permissionCheck += this.checkSelfPermission("Manifest.permission.ACCESS_COARSE_LOCATION");
             if (permissionCheck != 0) {
-
                 this.requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 1001); //Any number
             }
         }else{
