@@ -108,7 +108,7 @@ public class MainActivity extends AppCompatActivity {
                 arrayListStrength.add(strength);
                 //Log.d(TAG, "onReceive: " + device.getName() + ": " + device.getAddress());
 
-                ModelDevices modelDevices = new ModelDevices(device.getName(), device.getAddress(), strength);
+                ModelDevices modelDevices = new ModelDevices(device.getName(), device.getAddress(), strength*-1);
                 Log.d(TAG, "Devices : " +modelDevices.getNames()+" "+modelDevices.getAddress()+" "+modelDevices.getRSSI());
                 modelDevicesArrayList.add(modelDevices);
 
@@ -137,17 +137,25 @@ public class MainActivity extends AppCompatActivity {
         result.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                Log.d(TAG, "==============================");
                 Log.d(TAG, "onClick: Button Result Clicked");
+                    bluetoothAdapter.cancelDiscovery();
+                    Log.d(TAG, "onClick: CANCEL DISCOVERY");
                     GPSDistanceConverter gpsDistanceConverter1 = new GPSDistanceConverter(poslat1, poslon1, poslat2, poslon2);
                     GPSDistanceConverter gpsDistanceConverter2 = new GPSDistanceConverter(poslat1, poslon1, poslat3, poslon3);
                     GPSDistanceConverter gpsDistanceConverter3 = new GPSDistanceConverter(poslat2, poslon2, poslat3, poslon3);
                     Log.d(TAG, "onClick: Button Result Clicked : return true "+gpsDistanceConverter1.haversine()+" "+
                             gpsDistanceConverter2.haversine()+" "+gpsDistanceConverter3.haversine());
 
+
                     Tetrahedron tetrahedron = new Tetrahedron();
                     tetrahedron.sets1(gpsDistanceConverter1.haversine());
                     tetrahedron.sets2(gpsDistanceConverter2.haversine());
                     tetrahedron.sets3(gpsDistanceConverter3.haversine());
+
+                    for(int i=0; i < modelDevicesArrayList.size(); i++){
+                        Log.d(TAG, "onClick: ArrayList: "+modelDevicesArrayList.get(i).getRSSI());
+                    }
 
             }
         });
@@ -159,7 +167,9 @@ public class MainActivity extends AppCompatActivity {
                 ///////////////////////////////////
                 Log.d(TAG, "onClick: LOOKING FOR NEARBY DEVICE");
 
-                //add remove all recycle data TOLONG INI SEPERTINYA GAPERLU DI CLEAR KARNA BUTUH DATA 3X PENARIKAN, tapi perlu di clear sesudah result
+                //add remove all recycle data TOLONG INI SEPERTINYA GAPERLU DI CLEAR KARNA
+                // BUTUH DATA 3X PENARIKAN, tapi perlu di clear sesudah result
+                //atau bikin storage yang ga kehapus
                 if(!listBluetoothDevice.isEmpty()) {
                     listBluetoothDevice.clear();
                     arrayListStrength.clear();
@@ -183,20 +193,31 @@ public class MainActivity extends AppCompatActivity {
                 //////////////////////////////////
 
                 if(counter==1){
+                    bluetoothAdapter.cancelDiscovery();
+                    Log.d(TAG, "onClick: CANCEL DISCOVERY");
+                    Log.d(TAG, "==============================");
                     Log.d(TAG, "onClick: counter "+counter);
                     coor1.setText("LATITUDE: "+location.getLatitude()+"    LONGITUDE: "+location.getLongitude());
                     poslat1 = location.getLatitude();
                     poslon1 = location.getLongitude();
                 }else if(counter == 2){
+                    bluetoothAdapter.cancelDiscovery();
+                    Log.d(TAG, "onClick: CANCEL DISCOVERY");
+                    Log.d(TAG, "==============================");
                     Log.d(TAG, "onClick: counter "+counter);
                     coor2.setText("LATITUDE: "+location.getLatitude()+"    LONGITUDE: "+location.getLongitude());
                     poslat2 = location.getLatitude();
                     poslon2 = location.getLongitude();
                 }else if(counter == 3){
+                    bluetoothAdapter.cancelDiscovery();
+                    Log.d(TAG, "onClick: CANCEL DISCOVERY");
+                    Log.d(TAG, "==============================");
                     Log.d(TAG, "onClick: counter "+counter);
                     coor3.setText("LATITUDE: "+location.getLatitude()+"    LONGITUDE: "+location.getLongitude());
                     poslat3 = location.getLatitude();
                     poslon3 = location.getLongitude();
+
+                }else if (counter == 4){ //mungkin bisa dijadiin global fucntion kalo samadengan 4 jadi 0. ini untuk handling ga keambil data di counter 3.
                     counter=0;
                 }
             }
