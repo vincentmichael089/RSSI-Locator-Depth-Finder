@@ -112,6 +112,9 @@ public class MainActivity extends AppCompatActivity {
                 Log.d(TAG, "Devices : " +modelDevices.getNames()+" "+modelDevices.getAddress()+" "+modelDevices.getRSSI());
                 modelDevicesArrayList.add(modelDevices);
 
+                //biar 1 data yang diambil
+                bluetoothAdapter.cancelDiscovery();
+
                 //##################################################################################################
                 //deviceListAdapter = new DeviceListAdapter(context, R.layout.adapter_device, listBluetoothDevice, arrayListStrength);
                 //lvDevice.setAdapter(deviceListAdapter);
@@ -154,7 +157,7 @@ public class MainActivity extends AppCompatActivity {
                     tetrahedron.sets3(gpsDistanceConverter3.haversine());
 
                     for(int i=0; i < modelDevicesArrayList.size(); i++){
-                        Log.d(TAG, "onClick: ArrayList: "+modelDevicesArrayList.get(i).getRSSI());
+                        Log.d(TAG, "onClick: ArrayList: "+modelDevicesArrayList.get(i).getRSSIConvert());
                     }
 
             }
@@ -216,9 +219,8 @@ public class MainActivity extends AppCompatActivity {
                     coor3.setText("LATITUDE: "+location.getLatitude()+"    LONGITUDE: "+location.getLongitude());
                     poslat3 = location.getLatitude();
                     poslon3 = location.getLongitude();
-
-                }else if (counter == 4){ //mungkin bisa dijadiin global fucntion kalo samadengan 4 jadi 0. ini untuk handling ga keambil data di counter 3.
                     counter=0;
+
                 }
             }
             @Override
