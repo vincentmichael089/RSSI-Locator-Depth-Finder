@@ -157,19 +157,23 @@ public class MainActivity extends AppCompatActivity {
                             gpsDistanceConverter2.haversine()+" "+gpsDistanceConverter3.haversine());
 
 
-                    Tetrahedron tetrahedron = new Tetrahedron();
-                    tetrahedron.sets1(gpsDistanceConverter1.haversine());
-                    tetrahedron.sets2(gpsDistanceConverter2.haversine());
-                    tetrahedron.sets3(gpsDistanceConverter3.haversine());
+                    Tetrahedron tetrahedron = new Tetrahedron(
+                            gpsDistanceConverter1.haversine(),
+                            gpsDistanceConverter2.haversine(),
+                            gpsDistanceConverter3.haversine(),
+                            modelDevicesArrayList.get(0).getRSSIConvert(),
+                            modelDevicesArrayList.get(1).getRSSIConvert(),
+                            modelDevicesArrayList.get(2).getRSSIConvert()
+                    );
 
                     for(int i=0; i < modelDevicesArrayList.size(); i++){
-                        Log.d(TAG, "onClick: ArrayList: "+modelDevicesArrayList.get(i).getRSSIConvert());
+                        Log.d(TAG, "onClick: ArrayList: "+modelDevicesArrayList.get(i).getRSSIConvert() );
                     }
-
+                Log.d(TAG, "Area: "+tetrahedron.heron()+" Volume: "+tetrahedron.volume()+" d1"+tetrahedron.hDistanceToP1());
                     predict1.setText(String.valueOf(tetrahedron.hDistanceToP1()));
                     predict2.setText(String.valueOf(tetrahedron.hDistanceToP2()));
                     predict3.setText(String.valueOf(tetrahedron.hDistanceToP3()));
-                    depth.setText(String.valueOf(tetrahedron.getEstimateY()));
+                    depth.setText(String.valueOf(tetrahedron.estimateY));
             }
         });
 
