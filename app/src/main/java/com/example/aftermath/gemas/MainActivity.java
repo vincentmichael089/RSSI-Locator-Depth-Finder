@@ -161,8 +161,8 @@ public class MainActivity extends AppCompatActivity {
                             gpsDistanceConverter1.haversine(),
                             gpsDistanceConverter2.haversine(),
                             gpsDistanceConverter3.haversine(),
-                            modelDevicesArrayList.get(0).getRSSIConvert(),
                             modelDevicesArrayList.get(1).getRSSIConvert(),
+                            modelDevicesArrayList.get(0).getRSSIConvert(),
                             modelDevicesArrayList.get(2).getRSSIConvert()
                     );
 
