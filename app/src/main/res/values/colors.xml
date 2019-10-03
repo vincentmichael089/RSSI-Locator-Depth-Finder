@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="colorPrimary">#eeeeee</color>
-    <color name="colorPrimaryDark">#c4001d</color>
+    <color name="colorPrimaryDark">#de73ff</color>
     <color name="colorPrimaryLight">#eeeeee</color>
     <color name="colorAccent">#ff4500</color>
 
-    <color name="colorButtonInline">#c4001d</color>
-    <color name="colorButtonOutline">#ff1744</color>
+    <color name="colorButtonInline">#de73ff</color>
+    <color name="colorButtonOutline">#de73ff</color>
 </resources>
