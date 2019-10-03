@@ -35,6 +35,7 @@ public class MainActivity extends AppCompatActivity {
     int counter = 0;
     Button scan, result;
     TextView coor1, coor2, coor3;
+    TextView predict1, predict2, predict3, depth;
     Toolbar toolbar;
     double poslat1, poslat2, poslat3, poslon1, poslon2, poslon3;
     private static final String TAG="Main Activity";
@@ -135,6 +136,11 @@ public class MainActivity extends AppCompatActivity {
         coor2 = findViewById(R.id.tv_coor2);
         coor3 = findViewById(R.id.tv_coor3);
 
+        predict1 = findViewById(R.id.tv_predict1);
+        predict2 = findViewById(R.id.tv_predict2);
+        predict3 = findViewById(R.id.tv_predict3);
+        depth = findViewById(R.id.tv_predictdalam);
+
         bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
 
         result.setOnClickListener(new View.OnClickListener() {
@@ -160,6 +166,10 @@ public class MainActivity extends AppCompatActivity {
                         Log.d(TAG, "onClick: ArrayList: "+modelDevicesArrayList.get(i).getRSSIConvert());
                     }
 
+                    predict1.setText(String.valueOf(tetrahedron.hDistanceToP1()));
+                    predict2.setText(String.valueOf(tetrahedron.hDistanceToP2()));
+                    predict3.setText(String.valueOf(tetrahedron.hDistanceToP3()));
+                    depth.setText(String.valueOf(tetrahedron.getEstimateY()));
             }
         });
 
