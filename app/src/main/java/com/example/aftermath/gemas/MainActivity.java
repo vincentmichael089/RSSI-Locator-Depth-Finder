@@ -25,6 +25,15 @@ import android.view.MenuItem;
 import android.widget.Button;
 import android.widget.TextView;
 
+import com.example.aftermath.gemas.domain.GeoPoint;
+import com.example.aftermath.gemas.domain.LocalPoint;
+import com.example.aftermath.gemas.domain.LocalProjection;
+import com.example.aftermath.gemas.domain.RssiDistanceModel;
+import com.example.aftermath.gemas.domain.Tetrahedron;
+import com.example.aftermath.gemas.domain.TetrahedronError;
+import com.example.aftermath.gemas.domain.TetrahedronGeometry;
+import com.example.aftermath.gemas.domain.TetrahedronResult;
+
 import java.util.ArrayList;
 
 public class MainActivity extends AppCompatActivity {
@@ -109,7 +118,7 @@ public class MainActivity extends AppCompatActivity {
                 arrayListStrength.add(strength);
                 //Log.d(TAG, "onReceive: " + device.getName() + ": " + device.getAddress());
 
-                ModelDevices modelDevices = new ModelDevices(device.getName(), device.getAddress(), strength*-1);
+                ModelDevices modelDevices = new ModelDevices(device.getName(), device.getAddress(), strength);
                 Log.d(TAG, "Devices : " +modelDevices.getNames()+" "+modelDevices.getAddress()+" "+modelDevices.getRSSI());
                 modelDevicesArrayList.add(modelDevices);
 
@@ -150,30 +159,45 @@ public class MainActivity extends AppCompatActivity {
                 Log.d(TAG, "onClick: Button Result Clicked");
                     bluetoothAdapter.cancelDiscovery();
                     Log.d(TAG, "onClick: CANCEL DISCOVERY");
-                    GPSDistanceConverter gpsDistanceConverter1 = new GPSDistanceConverter(poslat1, poslon1, poslat2, poslon2);
-                    GPSDistanceConverter gpsDistanceConverter2 = new GPSDistanceConverter(poslat1, poslon1, poslat3, poslon3);
-                    GPSDistanceConverter gpsDistanceConverter3 = new GPSDistanceConverter(poslat2, poslon2, poslat3, poslon3);
-                    Log.d(TAG, "onClick: Button Result Clicked : return true "+gpsDistanceConverter1.haversine()+" "+
-                            gpsDistanceConverter2.haversine()+" "+gpsDistanceConverter3.haversine());
-
-
-                    Tetrahedron tetrahedron = new Tetrahedron(
-                            gpsDistanceConverter1.haversine(),
-                            gpsDistanceConverter2.haversine(),
-                            gpsDistanceConverter3.haversine(),
-                            modelDevicesArrayList.get(1).getRSSIConvert(),
-                            modelDevicesArrayList.get(0).getRSSIConvert(),
-                            modelDevicesArrayList.get(2).getRSSIConvert()
-                    );
-
-                    for(int i=0; i < modelDevicesArrayList.size(); i++){
-                        Log.d(TAG, "onClick: ArrayList: "+modelDevicesArrayList.get(i).getRSSIConvert() );
+                    if (modelDevicesArrayList.size() < 3) {
+                        depth.setText("need 3 readings");
+                        return;
                     }
-                Log.d(TAG, "Area: "+tetrahedron.heron()+" Volume: "+tetrahedron.volume()+" d1"+tetrahedron.hDistanceToP1());
-                    predict1.setText(String.valueOf(tetrahedron.hDistanceToP1()));
-                    predict2.setText(String.valueOf(tetrahedron.hDistanceToP2()));
-                    predict3.setText(String.valueOf(tetrahedron.hDistanceToP3()));
-                    depth.setText(String.valueOf(tetrahedron.estimateY));
+                    // Readings are in capture order: index 0 = P1, 1 = P2, 2 = P3.
+                    RssiDistanceModel rssiModel = new RssiDistanceModel(
+                            RssiDistanceModel.DEFAULT_TX_POWER,
+                            RssiDistanceModel.DEFAULT_PATH_LOSS_EXPONENT);
+                    Double d1 = rssiModel.distanceMeters(modelDevicesArrayList.get(0).getRSSI());
+                    Double d2 = rssiModel.distanceMeters(modelDevicesArrayList.get(1).getRSSI());
+                    Double d3 = rssiModel.distanceMeters(modelDevicesArrayList.get(2).getRSSI());
+                    if (d1 == null || d2 == null || d3 == null) {
+                        depth.setText("invalid RSSI");
+                        return;
+                    }
+
+                    LocalProjection projection = new LocalProjection(new GeoPoint(poslat1, poslon1));
+                    LocalPoint l2 = projection.toLocal(new GeoPoint(poslat2, poslon2));
+                    LocalPoint l3 = projection.toLocal(new GeoPoint(poslat3, poslon3));
+                    double s12 = Math.hypot(l2.getEast(), l2.getNorth());
+                    double s13 = Math.hypot(l3.getEast(), l3.getNorth());
+                    double s23 = Math.hypot(l2.getEast() - l3.getEast(), l2.getNorth() - l3.getNorth());
+                    Log.d(TAG, "onClick: sides " + s12 + " " + s13 + " " + s23);
+
+                    TetrahedronResult result = Tetrahedron.INSTANCE.solve(s12, s13, s23, d1, d2, d3);
+                    if (result instanceof TetrahedronResult.Success) {
+                        TetrahedronGeometry g = ((TetrahedronResult.Success) result).getGeometry();
+                        Log.d(TAG, "Area: " + g.getBaseArea() + " Volume: " + g.getVolume());
+                        predict1.setText(String.valueOf(g.getHorizontal().getToP1()));
+                        predict2.setText(String.valueOf(g.getHorizontal().getToP2()));
+                        predict3.setText(String.valueOf(g.getHorizontal().getToP3()));
+                        depth.setText(String.valueOf(g.getHeight()));
+                    } else {
+                        TetrahedronError error = ((TetrahedronResult.Failure) result).getError();
+                        predict1.setText("");
+                        predict2.setText("");
+                        predict3.setText("");
+                        depth.setText("no solution: " + error);
+                    }
             }
         });
 
