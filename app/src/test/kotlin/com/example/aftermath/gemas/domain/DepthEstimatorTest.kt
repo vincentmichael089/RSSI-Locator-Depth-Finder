@@ -5,7 +5,7 @@ import org.junit.Test
 import kotlin.math.hypot
 import kotlin.math.sqrt
 
-class DepthEstimatorTest {
+class DepthEstimatorTest { // flat ground; also the regression baseline for the height-offset change
     private val model = RssiDistanceModel(-59.0, 2.0)
     private val projection = LocalProjection(GeoPoint(-6.2, 106.8))
 
@@ -151,5 +151,90 @@ class DepthEstimatorTest {
         )
         assertThat(good.gpsAccuracyPoor).isFalse()
         assertThat(poor.gpsAccuracyPoor).isTrue()
+    }
+}
+
+class DepthEstimatorUnevenGroundTest {
+    private val model = RssiDistanceModel(-59.0, 2.0)
+    private val projection = LocalProjection(GeoPoint(-6.2, 106.8))
+
+    // Standing spots (east, north, height offset relative to P1).
+    private val spots = listOf(
+        Triple(0.0, 0.0, 0.0),
+        Triple(10.0, 0.0, 1.5),
+        Triple(3.0, 8.0, -1.0),
+    )
+
+    private fun capture(index: Int, device: Triple<Double, Double, Double>, zOverride: Double? = null): CapturedPoint {
+        val (e, n, z) = spots[index]
+        val dx = e - device.first
+        val dy = n - device.second
+        val dz = z - device.third
+        val d = sqrt(dx * dx + dy * dy + dz * dz)
+        return CapturedPoint(
+            fix = AggregatedFix(projection.toGeo(LocalPoint(e, n)), 1.0, 10),
+            rssiByDevice = mapOf("a" to model.rssiAt(d)!!),
+            heightOffsetMeters = zOverride ?: z,
+        )
+    }
+
+    private fun estimate(device: Triple<Double, Double, Double>): DeviceEstimate.Estimated {
+        val r = DepthEstimator(model).estimate(capture(0, device), capture(1, device), capture(2, device))
+        return r.estimates.single() as DeviceEstimate.Estimated
+    }
+
+    @Test
+    fun tiltedGroundRecoversKnownThreeDPosition() {
+        val e = estimate(Triple(4.0, 3.0, -5.0))
+        assertThat(e.depthMeters).isWithin(0.01).of(5.0)
+        assertThat(e.local.east).isWithin(0.01).of(4.0)
+        assertThat(e.local.north).isWithin(0.01).of(3.0)
+    }
+
+    @Test
+    fun tiltedGroundDeviceOutsideTriangle() {
+        val e = estimate(Triple(-5.0, 12.0, -3.0))
+        assertThat(e.depthMeters).isWithin(0.01).of(3.0)
+        assertThat(e.local.east).isWithin(0.01).of(-5.0)
+        assertThat(e.local.north).isWithin(0.01).of(12.0)
+    }
+
+    @Test
+    fun ignoringTheOffsetsGivesAVisiblyWrongDepth() {
+        // Same readings, offsets left at 0: proves the offsets matter.
+        val device = Triple(4.0, 3.0, -2.0)
+        val wrong = DepthEstimator(model).estimate(
+            capture(0, device, 0.0), capture(1, device, 0.0), capture(2, device, 0.0),
+        )
+        val e = wrong.estimates.single()
+        val depthWithout = (e as? DeviceEstimate.Estimated)?.depthMeters
+        assertThat(depthWithout == null || kotlin.math.abs(depthWithout - 2.0) > 0.05).isTrue()
+    }
+
+    @Test
+    fun offsetsAreRelativeSoShiftingAllOfThemChangesNothing() {
+        val device = Triple(4.0, 3.0, -5.0)
+        val base = DepthEstimator(model).estimate(
+            capture(0, device), capture(1, device), capture(2, device),
+        ).estimates.single() as DeviceEstimate.Estimated
+        val shifted = DepthEstimator(model).estimate(
+            capture(0, device).copy(heightOffsetMeters = 10.0),
+            capture(1, device).copy(heightOffsetMeters = 11.5),
+            capture(2, device).copy(heightOffsetMeters = 9.0),
+        ).estimates.single() as DeviceEstimate.Estimated
+        assertThat(shifted.depthMeters).isWithin(1e-9).of(base.depthMeters)
+    }
+
+    @Test
+    fun reportedSidesIncludeHeightDifference() {
+        val r = DepthEstimator(model).estimate(
+            capture(0, Triple(4.0, 3.0, -5.0)), capture(1, Triple(4.0, 3.0, -5.0)), capture(2, Triple(4.0, 3.0, -5.0)),
+        )
+        assertThat(r.sides.first).isWithin(1e-6).of(sqrt(100.0 + 1.5 * 1.5))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun nonFiniteOffsetIsRejected() {
+        CapturedPoint(AggregatedFix(GeoPoint(0.0, 0.0), 1.0, 1), emptyMap(), Double.NaN)
     }
 }
