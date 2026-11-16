@@ -17,8 +17,8 @@ data class ScannedDevice(val key: String, val rssi: Int, val isKnown: Boolean) {
 /** Why a platform source cannot deliver data. */
 sealed class SourceUnavailable(message: String) : Exception(message) {
     class PermissionMissing(val permission: String) : SourceUnavailable("permission missing")
-    class Disabled(what: String) : SourceUnavailable("$what is turned off")
-    class NotSupported(what: String) : SourceUnavailable("$what is not supported on this device")
+    class Disabled(val what: String) : SourceUnavailable("$what is turned off")
+    class NotSupported(val what: String) : SourceUnavailable("$what is not supported on this device")
 }
 
 /**

@@ -1,0 +1,258 @@
+package com.example.aftermath.gemas.ui.capture
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.aftermath.gemas.domain.AggregatedFix
+import com.example.aftermath.gemas.domain.CapturedPoint
+import com.example.aftermath.gemas.domain.DepthEstimator
+import com.example.aftermath.gemas.domain.DeviceEstimate
+import com.example.aftermath.gemas.domain.GpsFix
+import com.example.aftermath.gemas.domain.ReadingAggregator
+import com.example.aftermath.gemas.domain.RssiDistanceModel
+import com.example.aftermath.gemas.platform.BluetoothScanner
+import com.example.aftermath.gemas.platform.Compass
+import com.example.aftermath.gemas.platform.LocationSource
+import com.example.aftermath.gemas.platform.PairedDevices
+import com.example.aftermath.gemas.platform.SourceUnavailable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Holds the whole session in memory (never persisted) and survives rotation as a ViewModel.
+ * Device addresses live only in [captures]; the UI state carries anonymous ids.
+ */
+class CaptureViewModel(
+    private val scanner: BluetoothScanner,
+    private val location: LocationSource,
+    private val compass: Compass,
+    private val pairedDevices: PairedDevices,
+    private val config: CaptureConfig = CaptureConfig(),
+    private val clock: () -> Long = System::currentTimeMillis,
+) : ViewModel() {
+
+    /** Raw material of one captured point; the address keys never go into [UiState]. */
+    private data class Capture(
+        val fix: AggregatedFix,
+        val rssiByDevice: Map<String, Double>,
+        val knownKeys: Set<String>,
+    )
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state
+
+    private val captures = arrayOfNulls<Capture>(3)
+    private var sessionStartMs: Long? = null
+    private var captureJob: Job? = null
+    private var compassJob: Job? = null
+
+    fun onEvent(event: UiEvent) {
+        when (event) {
+            is UiEvent.StartCapture -> startCapture(event.pointIndex)
+            is UiEvent.SetHeightOffset -> setHeightOffset(event.pointIndex, event.meters)
+            is UiEvent.RedoPoint -> redo(event.pointIndex)
+            UiEvent.Reset -> reset()
+            UiEvent.Compute -> compute()
+            is UiEvent.SetKnownDevicesOptIn -> {
+                pairedDevices.setOptIn(event.enabled)
+                _state.update { it.copy(knownDevicesOptIn = event.enabled) }
+            }
+            is UiEvent.SetCalibration -> setCalibration(event.txPower, event.pathLossExponent)
+            is UiEvent.SetCompassActive -> setCompassActive(event.active)
+            UiEvent.DismissProblem -> _state.update { it.copy(problem = null) }
+        }
+    }
+
+    private fun startCapture(index: Int) {
+        if (index !in 0..2 || _state.value.capturing) return
+        if (sessionStartMs == null) sessionStartMs = clock()
+        updatePoint(index) { PointState(PointStatus.CAPTURING, 0f, it.heightOffsetMeters) }
+        _state.update { it.copy(result = null, problem = null) }
+        refreshWarnings()
+        captureJob = viewModelScope.launch { runCapture(index) }
+    }
+
+    private suspend fun runCapture(index: Int) {
+        val rssiSamples = mutableMapOf<String, MutableList<Int>>()
+        val known = mutableSetOf<String>()
+        val fixes = mutableListOf<GpsFix>()
+        val total = maxOf(config.rssiDurationMs, config.gpsDurationMs)
+        try {
+            coroutineScope {
+                launch {
+                    withTimeoutOrNull(config.rssiDurationMs) {
+                        scanner.scan().collect { d ->
+                            rssiSamples.getOrPut(d.key) { mutableListOf() }.add(d.rssi)
+                            if (d.isKnown) known.add(d.key)
+                        }
+                    }
+                }
+                launch {
+                    withTimeoutOrNull(config.gpsDurationMs) { location.fixes().collect { fixes.add(it) } }
+                }
+                launch {
+                    var elapsed = 0L
+                    while (elapsed < total) {
+                        delay(config.progressStepMs)
+                        elapsed += config.progressStepMs
+                        val p = (elapsed.toFloat() / total).coerceIn(0f, 1f)
+                        updatePoint(index) { it.copy(progress = p) }
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SourceUnavailable) {
+            failCapture(index, e.toProblem())
+            return
+        }
+
+        val fix = ReadingAggregator.meanFix(fixes)
+        if (fix == null) {
+            failCapture(index, Problem.NoGpsFix)
+            return
+        }
+        val medians = ReadingAggregator.medianRssiPerDevice(rssiSamples.mapValues { it.value.toList() })
+        captures[index] = Capture(fix, medians, known)
+        updatePoint(index) {
+            it.copy(
+                status = PointStatus.CAPTURED,
+                progress = 1f,
+                position = fix.position,
+                accuracyMeters = fix.accuracyMeters,
+                deviceCount = medians.size,
+            )
+        }
+        refreshWarnings()
+    }
+
+    private fun failCapture(index: Int, problem: Problem) {
+        captures[index] = null
+        updatePoint(index) { PointState(heightOffsetMeters = it.heightOffsetMeters) }
+        _state.update { it.copy(problem = problem) }
+        refreshWarnings()
+    }
+
+    private fun setHeightOffset(index: Int, meters: Double) {
+        if (index !in 0..2 || !meters.isFinite()) return
+        updatePoint(index) { it.copy(heightOffsetMeters = meters) }
+        _state.update { it.copy(result = null) } // offsets change the geometry
+    }
+
+    private fun redo(index: Int) {
+        if (index !in 0..2) return
+        if (_state.value.points[index].status == PointStatus.CAPTURING) {
+            captureJob?.cancel()
+        }
+        captures[index] = null
+        updatePoint(index) { PointState(heightOffsetMeters = it.heightOffsetMeters) }
+        _state.update { it.copy(result = null, problem = null) }
+        refreshWarnings()
+    }
+
+    private fun reset() {
+        captureJob?.cancel()
+        captures.fill(null)
+        sessionStartMs = null
+        _state.update {
+            UiState(knownDevicesOptIn = it.knownDevicesOptIn, calibration = it.calibration, headingDegrees = it.headingDegrees)
+        }
+    }
+
+    private fun compute() {
+        val data = captures.toList()
+        val st = _state.value
+        if (st.capturing || data.any { it == null }) {
+            _state.update { it.copy(problem = Problem.NotAllCaptured) }
+            return
+        }
+        val points = data.mapIndexed { i, c ->
+            CapturedPoint(c!!.fix, c.rssiByDevice, st.points[i].heightOffsetMeters)
+        }
+        val report = DepthEstimator(st.calibration).estimate(points[0], points[1], points[2])
+        val knownKeys = data.flatMap { it!!.knownKeys }.toSet()
+        val outcomes = report.estimates.mapIndexed { i, e ->
+            val id = i + 1
+            val isKnown = e.deviceKey in knownKeys
+            when (e) {
+                is DeviceEstimate.Estimated ->
+                    DeviceOutcome.Located(id, isKnown, e.depthMeters, e.local, e.position)
+                is DeviceEstimate.Failed -> DeviceOutcome.Unresolved(id, isKnown, e.failure)
+            }
+        }
+        _state.update {
+            it.copy(
+                problem = null,
+                result = ResultState(
+                    pointPositions = points.map { p -> p.fix.position },
+                    sidesMeters = report.sides,
+                    devices = outcomes,
+                    gpsPoor = report.gpsAccuracyPoor,
+                ),
+            )
+        }
+        refreshWarnings()
+    }
+
+    private fun setCalibration(txPower: Double, n: Double) {
+        val model = try {
+            RssiDistanceModel(txPower, n)
+        } catch (e: IllegalArgumentException) {
+            return
+        }
+        _state.update { it.copy(calibration = model, result = null) }
+    }
+
+    private fun setCompassActive(active: Boolean) {
+        compassJob?.cancel()
+        compassJob = null
+        if (!active) return
+        compassJob = viewModelScope.launch {
+            compass.headingDegrees()
+                .catch { /* no compass: the north arrow is simply hidden */ }
+                .collect { h -> _state.update { it.copy(headingDegrees = h) } }
+        }
+    }
+
+    private fun updatePoint(index: Int, change: (PointState) -> PointState) {
+        _state.update { s ->
+            s.copy(points = s.points.mapIndexed { i, p -> if (i == index) change(p) else p })
+        }
+    }
+
+    private fun refreshWarnings() {
+        val warnings = mutableSetOf<Warning>()
+        val lost = lostDevices()
+        if (lost > 0) warnings += Warning.DeviceLost(lost)
+        val start = sessionStartMs
+        if (start != null && clock() - start > config.sessionMaxAgeMs) warnings += Warning.SessionTooOld
+        if (_state.value.result?.gpsPoor == true) warnings += Warning.GpsPoor
+        _state.update { it.copy(warnings = warnings) }
+    }
+
+    /** Devices seen at some point and missing at a later captured point. */
+    private fun lostDevices(): Int {
+        val lost = mutableSetOf<String>()
+        for (i in 0..2) {
+            val a = captures[i] ?: continue
+            for (j in i + 1..2) {
+                val b = captures[j] ?: continue
+                lost += a.rssiByDevice.keys - b.rssiByDevice.keys
+            }
+        }
+        return lost.size
+    }
+
+    private fun SourceUnavailable.toProblem(): Problem = when (this) {
+        is SourceUnavailable.PermissionMissing -> Problem.PermissionMissing(permission)
+        is SourceUnavailable.Disabled -> Problem.SourceOff(what)
+        is SourceUnavailable.NotSupported -> Problem.NotSupported(what)
+    }
+}
