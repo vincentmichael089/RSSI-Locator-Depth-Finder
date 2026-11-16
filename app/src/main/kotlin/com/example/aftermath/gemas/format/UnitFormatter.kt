@@ -27,6 +27,10 @@ class UnitFormatter(
     /** "+/-4 m" accuracy text. */
     fun formatAccuracy(meters: Double): String = "±" + format(meters, 0)
 
+    /** "-6.200000, 106.800000": coordinates are not lengths, so no unit conversion. */
+    fun formatLatLon(latitude: Double, longitude: Double): String =
+        String.format(Locale.US, "%.6f, %.6f", latitude, longitude)
+
     /** Step for height offset steppers (0.5 m) expressed in meters. */
     val offsetStepMeters: Double = 0.5
 

@@ -1,0 +1,99 @@
+package com.example.aftermath.gemas.ui.capture
+
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.aftermath.gemas.R
+
+/** Actions that may need a runtime permission first. Saved as ints across rotation. */
+private const val NO_ACTION = -1
+private const val ACTION_KNOWN_DEVICES = 100
+
+/**
+ * Stateful wrapper: owns the permission flow. Each permission is requested at the moment the user
+ * taps the feature that needs it, after a one-line reason.
+ */
+@Composable
+fun CaptureRoute(
+    viewModel: CaptureViewModel,
+    widthClass: WindowWidthSizeClass,
+    modifier: Modifier = Modifier,
+    mapPane: (@Composable (Modifier) -> Unit)? = null,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var pendingAction by rememberSaveable { mutableIntStateOf(NO_ACTION) }
+    var showReason by rememberSaveable { mutableStateOf(false) }
+    var denied by rememberSaveable { mutableStateOf(false) }
+    var selectedDevice by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    fun perform(action: Int) {
+        if (action == ACTION_KNOWN_DEVICES) viewModel.onEvent(UiEvent.SetKnownDevicesOptIn(true))
+        else viewModel.onEvent(UiEvent.StartCapture(action))
+    }
+
+    fun permissionsFor(action: Int): List<String> =
+        if (action == ACTION_KNOWN_DEVICES) Permissions.forKnownDevices(Build.VERSION.SDK_INT)
+        else Permissions.forCapture(Build.VERSION.SDK_INT)
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        val action = pendingAction
+        pendingAction = NO_ACTION
+        if (action != NO_ACTION && grants.values.all { it }) {
+            denied = false
+            perform(action)
+        } else {
+            denied = true
+        }
+    }
+
+    fun request(action: Int) {
+        denied = false
+        if (Permissions.missing(context, permissionsFor(action)).isEmpty()) {
+            perform(action)
+        } else {
+            pendingAction = action
+            showReason = true
+        }
+    }
+
+    CaptureScreen(
+        state = state,
+        widthClass = widthClass,
+        permissionDenied = denied,
+        onCapture = { request(it) },
+        onToggleKnown = { on ->
+            if (on) request(ACTION_KNOWN_DEVICES) else viewModel.onEvent(UiEvent.SetKnownDevicesOptIn(false))
+        },
+        onEvent = viewModel::onEvent,
+        modifier = modifier,
+        selectedDeviceId = selectedDevice,
+        onSelectDevice = { selectedDevice = it },
+        mapPane = mapPane,
+    )
+
+    if (showReason && pendingAction != NO_ACTION) {
+        PermissionReasonDialog(
+            reasonRes = if (pendingAction == ACTION_KNOWN_DEVICES) R.string.permission_reason_known
+            else R.string.permission_reason_capture,
+            onContinue = {
+                showReason = false
+                launcher.launch(Permissions.missing(context, permissionsFor(pendingAction)).toTypedArray())
+            },
+            onCancel = {
+                showReason = false
+                pendingAction = NO_ACTION
+            },
+        )
+    }
+}

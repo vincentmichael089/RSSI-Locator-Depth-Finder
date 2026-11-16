@@ -77,3 +77,11 @@ class LengthParserTest {
         assertThat(parser.parseMeters(f.formatSigned(-1.5))).isEqualTo(-1.5)
     }
 }
+
+class CoordinateFormatTest {
+    @Test
+    fun latLonUsesDotsAndSixDecimalsInAnyLocale() {
+        val f = UnitFormatter(LengthUnit.METERS, Locale.forLanguageTag("id-ID"))
+        assertThat(f.formatLatLon(-6.2, 106.8)).isEqualTo("-6.200000, 106.800000")
+    }
+}

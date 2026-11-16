@@ -1,4 +1,62 @@
 <resources>
     <string name="app_name">gemas</string>
-    <string name="action_settings">Settings</string>
+    <string name="screen_title">Find a device in 3D</string>
+
+    <string name="action_guide">How to use</string>
+    <string name="action_close">Close</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_cancel">Cancel</string>
+
+    <string name="point_title">Point %1$d</string>
+    <string name="point_status_empty">Not recorded yet</string>
+    <string name="point_status_recording">Recording. Stand still.</string>
+    <string name="point_status_captured">Recorded, GPS %1$s, %2$d devices</string>
+    <string name="point_record">Record point %1$d</string>
+    <string name="point_redo">Redo point %1$d</string>
+    <string name="point_reference_level">Reference level</string>
+    <string name="point_height_label">Height compared to P1</string>
+    <string name="point_height_raise">Raise height offset of point %1$d</string>
+    <string name="point_height_lower">Lower height offset of point %1$d</string>
+
+    <string name="action_compute">Show result</string>
+    <string name="action_reset">Start over</string>
+
+    <string name="result_title">Depth (assumed below)</string>
+    <string name="result_empty">No devices found.</string>
+    <string name="result_device">Device %1$d</string>
+    <string name="result_known">known</string>
+    <string name="result_unknown">unknown</string>
+    <string name="result_depth">depth %1$s</string>
+    <string name="result_position">Position: %1$s</string>
+    <string name="result_missing">Lost at point %1$s. Redo the capture.</string>
+    <string name="result_geometry">Cannot be calculated from these readings. Walk a wider triangle and record again.</string>
+
+    <string name="legend_known">Known (paired) device</string>
+    <string name="legend_unknown">Unknown device</string>
+
+    <string name="warning_device_lost">%1$d device(s) seen earlier are missing at a later point. Redo the capture.</string>
+    <string name="warning_gps_poor">GPS is not accurate enough for this triangle. Walk a wider triangle or redo.</string>
+    <string name="warning_session_old">More than 5 minutes since the first point. Bluetooth addresses may have changed. Start over.</string>
+
+    <string name="problem_permission">A permission is missing. Allow it and try again.</string>
+    <string name="problem_source_off">%1$s</string>
+    <string name="problem_not_supported">%1$s</string>
+    <string name="problem_no_gps">No GPS position yet. Go outside or wait a little, then record again.</string>
+    <string name="problem_not_all">Record all three points first.</string>
+    <string name="permission_denied">Permission denied. This feature cannot work without it.</string>
+
+    <string name="permission_reason_capture">Bluetooth and location permission are needed to measure signal strength and your position at each point. Nothing leaves this phone.</string>
+    <string name="permission_reason_known">Permission is needed to see which nearby devices are paired with this phone. Optional.</string>
+    <string name="permission_title">Permission needed</string>
+
+    <string name="known_toggle_title">Show my devices</string>
+    <string name="known_toggle_reason">Mark devices paired with this phone in blue. Asks for Bluetooth permission.</string>
+
+    <string name="instructions">Walk to point 1, press Record, stand still. Repeat at points 2 and 3. Then press Show result.</string>
+
+    <string name="guide_title">How to use</string>
+    <string name="guide_1">Finish all three points within about 5 minutes. Bluetooth addresses may change after that.</string>
+    <string name="guide_2">Make the triangle as wide as is safe, a few meters or more. Stand still while each point records.</string>
+    <string name="guide_3">No signal does not mean no person.</string>
+    <string name="guide_4">Keep the phone\'s security updates current. Turn Bluetooth off when done.</string>
 </resources>
