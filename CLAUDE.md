@@ -53,6 +53,11 @@ Status: execution started 2026-11-16. Work milestone by milestone; stop and repo
   Tests at lat 0, +45, -45, across the equator and across the antimeridian.
 - If accuracy is poor relative to triangle size, warn: walk a wider triangle or enter distances by hand.
 - Manual side-length entry exists as a hidden fallback.
+- Uneven ground: each capture point has an optional height offset relative to P1 (e.g. "+1.0 m higher",
+  stepper in 0.5 m steps, default 0). Base edges then include the height difference. The tetrahedron stays the
+  core: height h = 3V/A is the distance from the (tilted) base plane; the apex = foot point on the plane + h
+  along the downward normal. Reported depth = vertical distance below P1's standing level. Flat case must give
+  exactly the old result.
 - The formula cannot tell above from below the triangle plane. Assume below and label it "depth (assumed below)".
 
 ## Map and screen
@@ -111,5 +116,11 @@ Status: execution started 2026-11-16. Work milestone by milestone; stop and repo
 - BLE, GPS, compass and UI must be verified on a real phone (adb over Wi-Fi, or USB via usbipd).
   Never claim device behaviour works without that. Use Compose previews / screenshot tests where possible.
 
+## Units
+- Domain and storage always in meters (SI). Conversion only at the UI edge through one `UnitFormatter`
+  (and one parser for user input such as height offsets). Feet/meters setting is planned for later: adding it
+  must only touch the formatter, the parser and a settings toggle. No `"m"` string literals scattered in UI code.
+
 ## Backlog (out of scope)
+- Units setting: meters / feet (see Units).
 - Hot/cold mode: single signal meter to find one device by walking closer (e.g. lost earphones).
