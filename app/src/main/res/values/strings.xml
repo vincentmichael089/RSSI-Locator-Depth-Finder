@@ -59,4 +59,15 @@
     <string name="guide_2">Make the triangle as wide as is safe, a few meters or more. Stand still while each point records.</string>
     <string name="guide_3">No signal does not mean no person.</string>
     <string name="guide_4">Keep the phone\'s security updates current. Turn Bluetooth off when done.</string>
+
+    <string name="map_offline_mode">Offline mode</string>
+    <string name="map_offline_note">No network is used. Saved map tiles and a meter grid are shown.</string>
+    <string name="map_save_area">Save this area</string>
+    <string name="map_saving">Saving map area, %1$d%%</string>
+    <string name="map_saved">Map area saved.</string>
+    <string name="map_save_failed">Could not save the map area. Check the connection.</string>
+    <string name="map_save_too_large">Area too large to save.</string>
+    <string name="map_zoom_in">Zoom in</string>
+    <string name="map_zoom_out">Zoom out</string>
+    <string name="map_north_arrow">North arrow</string>
 </resources>

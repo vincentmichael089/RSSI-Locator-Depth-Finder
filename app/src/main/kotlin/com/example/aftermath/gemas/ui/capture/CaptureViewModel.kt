@@ -64,6 +64,7 @@ class CaptureViewModel(
                 pairedDevices.setOptIn(event.enabled)
                 _state.update { it.copy(knownDevicesOptIn = event.enabled) }
             }
+            is UiEvent.SetOfflineMode -> _state.update { it.copy(offlineMode = event.enabled) }
             is UiEvent.SetCalibration -> setCalibration(event.txPower, event.pathLossExponent)
             is UiEvent.SetCompassActive -> setCompassActive(event.active)
             UiEvent.DismissProblem -> _state.update { it.copy(problem = null) }
@@ -162,7 +163,7 @@ class CaptureViewModel(
         captures.fill(null)
         sessionStartMs = null
         _state.update {
-            UiState(knownDevicesOptIn = it.knownDevicesOptIn, calibration = it.calibration, headingDegrees = it.headingDegrees)
+            UiState(knownDevicesOptIn = it.knownDevicesOptIn, offlineMode = it.offlineMode, calibration = it.calibration, headingDegrees = it.headingDegrees)
         }
     }
 

@@ -76,6 +76,8 @@ data class ResultState(
 data class UiState(
     val points: List<PointState> = List(3) { PointState() },
     val knownDevicesOptIn: Boolean = false,
+    /** When true the map must not touch the network (cached tiles and the meter grid only). */
+    val offlineMode: Boolean = false,
     val calibration: RssiDistanceModel = RssiDistanceModel(),
     val result: ResultState? = null,
     val warnings: Set<Warning> = emptySet(),
@@ -93,6 +95,7 @@ sealed interface UiEvent {
     data object Reset : UiEvent
     data object Compute : UiEvent
     data class SetKnownDevicesOptIn(val enabled: Boolean) : UiEvent
+    data class SetOfflineMode(val enabled: Boolean) : UiEvent
     data class SetCalibration(val txPower: Double, val pathLossExponent: Double) : UiEvent
     data class SetCompassActive(val active: Boolean) : UiEvent
     data object DismissProblem : UiEvent

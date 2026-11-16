@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.aftermath.gemas.R
+import com.example.aftermath.gemas.ui.map.MapPane
 
 /** Actions that may need a runtime permission first. Saved as ints across rotation. */
 private const val NO_ACTION = -1
@@ -28,7 +29,7 @@ fun CaptureRoute(
     viewModel: CaptureViewModel,
     widthClass: WindowWidthSizeClass,
     modifier: Modifier = Modifier,
-    mapPane: (@Composable (Modifier) -> Unit)? = null,
+    showMap: Boolean = true,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -79,7 +80,9 @@ fun CaptureRoute(
         modifier = modifier,
         selectedDeviceId = selectedDevice,
         onSelectDevice = { selectedDevice = it },
-        mapPane = mapPane,
+        mapPane = if (showMap) { m, fill ->
+            MapPane(state, selectedDevice, { selectedDevice = it }, viewModel::onEvent, fill, m)
+        } else null,
     )
 
     if (showReason && pendingAction != NO_ACTION) {

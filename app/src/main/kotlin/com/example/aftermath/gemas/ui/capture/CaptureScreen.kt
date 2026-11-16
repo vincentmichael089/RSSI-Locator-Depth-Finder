@@ -69,7 +69,7 @@ fun CaptureScreen(
     modifier: Modifier = Modifier,
     selectedDeviceId: Int? = null,
     onSelectDevice: (Int?) -> Unit = {},
-    mapPane: (@Composable (Modifier) -> Unit)? = null,
+    mapPane: (@Composable (Modifier, Boolean) -> Unit)? = null,
 ) {
     var showGuide by rememberSaveable { mutableStateOf(false) }
     Scaffold(
@@ -91,12 +91,12 @@ fun CaptureScreen(
         }
         if (widthClass == WindowWidthSizeClass.Compact || mapPane == null) {
             Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
-                mapPane?.invoke(Modifier.fillMaxWidth())
+                mapPane?.invoke(Modifier.fillMaxWidth(), false)
                 controls(Modifier.fillMaxWidth())
             }
         } else {
             Row(Modifier.padding(padding).fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxSize()) { mapPane(Modifier.fillMaxSize()) }
+                mapPane(Modifier.weight(1f).fillMaxSize(), true)
                 controls(Modifier.weight(1f).verticalScroll(rememberScrollState()))
             }
         }

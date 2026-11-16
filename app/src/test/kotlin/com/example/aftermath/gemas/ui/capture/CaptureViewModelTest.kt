@@ -284,4 +284,14 @@ class CaptureViewModelTest {
         vm.onEvent(UiEvent.SetCalibration(-55.0, 2.8))
         assertThat(vm.state.value.calibration).isEqualTo(RssiDistanceModel(-55.0, 2.8))
     }
+
+    @Test
+    fun offlineModeIsStoredAndSurvivesReset() = runTest {
+        val vm = vm()
+        assertThat(vm.state.value.offlineMode).isFalse()
+        vm.onEvent(UiEvent.SetOfflineMode(true))
+        assertThat(vm.state.value.offlineMode).isTrue()
+        vm.onEvent(UiEvent.Reset)
+        assertThat(vm.state.value.offlineMode).isTrue()
+    }
 }
