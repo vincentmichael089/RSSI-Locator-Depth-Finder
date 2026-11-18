@@ -14,6 +14,9 @@ object Permissions {
         if (sdkInt >= API_S) add(Manifest.permission.BLUETOOTH_SCAN)
     }
 
+    /** Location only: lets the GPS warm up before the first capture. */
+    fun forLocation(): List<String> = listOf(Manifest.permission.ACCESS_FINE_LOCATION)
+
     fun forKnownDevices(sdkInt: Int): List<String> =
         if (sdkInt >= API_S) listOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyList()
 

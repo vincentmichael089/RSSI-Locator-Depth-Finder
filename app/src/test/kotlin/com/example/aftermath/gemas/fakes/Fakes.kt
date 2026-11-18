@@ -26,7 +26,10 @@ class FakeBluetoothScanner : BluetoothScanner {
 class FakeLocationSource : LocationSource {
     val fixes = MutableSharedFlow<GpsFix>(extraBufferCapacity = 256)
     var failure: Throwable? = null
+    val satellites = MutableSharedFlow<Int>(extraBufferCapacity = 16)
     val activeCollectors: Int get() = fixes.subscriptionCount.value
+
+    override fun satellites(): Flow<Int> = satellites
 
     override fun fixes(): Flow<GpsFix> = flow {
         failure?.let { throw it }

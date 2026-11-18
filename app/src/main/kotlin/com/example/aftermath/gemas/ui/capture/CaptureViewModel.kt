@@ -18,9 +18,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -53,6 +55,15 @@ class CaptureViewModel(
     private var captureJob: Job? = null
     private var compassJob: Job? = null
 
+    // GPS runs while the screen is visible, so a cold start can finish before the first capture.
+    private var gpsJob: Job? = null
+    private var staleJob: Job? = null
+    private var locationWanted = false
+    private var lastFix: GpsFix? = null
+    private var lastFixAtMs = 0L
+    private var lastSatellites: Int? = null
+    private val fixEvents = MutableSharedFlow<GpsFix>(extraBufferCapacity = 64)
+
     fun onEvent(event: UiEvent) {
         when (event) {
             is UiEvent.StartCapture -> startCapture(event.pointIndex)
@@ -64,6 +75,10 @@ class CaptureViewModel(
                 pairedDevices.setOptIn(event.enabled)
                 _state.update { it.copy(knownDevicesOptIn = event.enabled) }
             }
+            is UiEvent.SetLocationActive -> {
+                locationWanted = event.active
+                updateGps()
+            }
             is UiEvent.SetOfflineMode -> _state.update { it.copy(offlineMode = event.enabled) }
             is UiEvent.SetCalibration -> setCalibration(event.txPower, event.pathLossExponent)
             is UiEvent.SetCompassActive -> setCompassActive(event.active)
@@ -74,6 +89,8 @@ class CaptureViewModel(
     private fun startCapture(index: Int) {
         if (index !in 0..2 || _state.value.capturing) return
         if (sessionStartMs == null) sessionStartMs = clock()
+        locationWanted = true
+        updateGps()
         updatePoint(index) { PointState(PointStatus.CAPTURING, 0f, it.heightOffsetMeters) }
         _state.update { it.copy(result = null, problem = null) }
         refreshWarnings()
@@ -83,7 +100,7 @@ class CaptureViewModel(
     private suspend fun runCapture(index: Int) {
         val rssiSamples = mutableMapOf<String, MutableList<Int>>()
         val known = mutableSetOf<String>()
-        val fixes = mutableListOf<GpsFix>()
+        val windowFixes = mutableListOf<GpsFix>()
         val total = maxOf(config.rssiDurationMs, config.gpsDurationMs)
         try {
             coroutineScope {
@@ -92,11 +109,13 @@ class CaptureViewModel(
                         scanner.scan().collect { d ->
                             rssiSamples.getOrPut(d.key) { mutableListOf() }.add(d.rssi)
                             if (d.isKnown) known.add(d.key)
+                            updatePoint(index) { it.copy(liveDeviceCount = rssiSamples.size) }
                         }
                     }
                 }
                 launch {
-                    withTimeoutOrNull(config.gpsDurationMs) { location.fixes().collect { fixes.add(it) } }
+                    // Fixes that arrive during this point's window, from the already running GPS.
+                    withTimeoutOrNull(config.gpsDurationMs) { fixEvents.collect { windowFixes.add(it) } }
                 }
                 launch {
                     var elapsed = 0L
@@ -115,9 +134,9 @@ class CaptureViewModel(
             return
         }
 
-        val fix = ReadingAggregator.meanFix(fixes)
+        val fix = fixForPoint(index, windowFixes)
         if (fix == null) {
-            failCapture(index, Problem.NoGpsFix)
+            failCapture(index, Problem.GpsTimeout)
             return
         }
         val medians = ReadingAggregator.medianRssiPerDevice(rssiSamples.mapValues { it.value.toList() })
@@ -134,6 +153,24 @@ class CaptureViewModel(
         refreshWarnings()
     }
 
+    /**
+     * Fixes collected in the window if any; else a very recent fix; else the point waits (RSSI is
+     * already done) for the first good fix until the timeout. Null on timeout.
+     */
+    private suspend fun fixForPoint(index: Int, windowFixes: List<GpsFix>): AggregatedFix? {
+        ReadingAggregator.meanFix(windowFixes)?.let { return it }
+        lastFix?.let { f ->
+            if (clock() - lastFixAtMs <= config.freshFixMaxAgeMs) {
+                return ReadingAggregator.meanFix(listOf(f))
+            }
+        }
+        updatePoint(index) { it.copy(status = PointStatus.WAITING_FOR_GPS, progress = 1f) }
+        val first = withTimeoutOrNull(config.gpsWaitTimeoutMs) {
+            fixEvents.first { it.accuracyMeters <= config.goodFixMaxAccuracyMeters }
+        }
+        return first?.let { ReadingAggregator.meanFix(listOf(it)) }
+    }
+
     private fun failCapture(index: Int, problem: Problem) {
         captures[index] = null
         updatePoint(index) { PointState(heightOffsetMeters = it.heightOffsetMeters) }
@@ -145,17 +182,19 @@ class CaptureViewModel(
         if (index !in 0..2 || !meters.isFinite()) return
         updatePoint(index) { it.copy(heightOffsetMeters = meters) }
         _state.update { it.copy(result = null) } // offsets change the geometry
+        updateGps()
     }
 
     private fun redo(index: Int) {
         if (index !in 0..2) return
-        if (_state.value.points[index].status == PointStatus.CAPTURING) {
+        if (_state.value.points[index].let { it.status == PointStatus.CAPTURING || it.status == PointStatus.WAITING_FOR_GPS }) {
             captureJob?.cancel()
         }
         captures[index] = null
         updatePoint(index) { PointState(heightOffsetMeters = it.heightOffsetMeters) }
         _state.update { it.copy(result = null, problem = null) }
         refreshWarnings()
+        updateGps()
     }
 
     private fun reset() {
@@ -163,8 +202,15 @@ class CaptureViewModel(
         captures.fill(null)
         sessionStartMs = null
         _state.update {
-            UiState(knownDevicesOptIn = it.knownDevicesOptIn, offlineMode = it.offlineMode, calibration = it.calibration, headingDegrees = it.headingDegrees)
+            UiState(
+                knownDevicesOptIn = it.knownDevicesOptIn,
+                offlineMode = it.offlineMode,
+                calibration = it.calibration,
+                headingDegrees = it.headingDegrees,
+                gps = it.gps,
+            )
         }
+        updateGps()
     }
 
     private fun compute() {
@@ -200,6 +246,7 @@ class CaptureViewModel(
             )
         }
         refreshWarnings()
+        updateGps() // the result is final: no need to keep the GPS awake
     }
 
     private fun setCalibration(txPower: Double, n: Double) {
@@ -209,6 +256,57 @@ class CaptureViewModel(
             return
         }
         _state.update { it.copy(calibration = model, result = null) }
+        updateGps()
+    }
+
+    /** GPS runs while the screen wants it and no final result exists yet. */
+    private fun updateGps() {
+        val shouldRun = locationWanted && _state.value.result == null
+        if (shouldRun && gpsJob?.isActive != true) {
+            startGps()
+        } else if (!shouldRun && gpsJob != null) {
+            stopGps()
+        }
+    }
+
+    private fun startGps() {
+        _state.update { it.copy(gps = GpsStatus.Searching(lastSatellites)) }
+        gpsJob = viewModelScope.launch {
+            launch {
+                location.satellites().catch { }.collect { n ->
+                    lastSatellites = n
+                    _state.update { s -> if (s.gps is GpsStatus.Searching) s.copy(gps = GpsStatus.Searching(n)) else s }
+                }
+            }
+            try {
+                location.fixes().collect { fix ->
+                    lastFix = fix
+                    lastFixAtMs = clock()
+                    fixEvents.tryEmit(fix)
+                    _state.update { it.copy(gps = GpsStatus.Ready(fix.accuracyMeters)) }
+                    staleJob?.cancel()
+                    staleJob = viewModelScope.launch {
+                        delay(config.staleFixMs)
+                        _state.update { s -> s.copy(gps = GpsStatus.Searching(lastSatellites)) }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SourceUnavailable) {
+                val reason = if (e is SourceUnavailable.PermissionMissing) GpsUnavailableReason.PERMISSION_MISSING
+                else GpsUnavailableReason.GPS_OFF
+                _state.update { it.copy(gps = GpsStatus.Unavailable(reason)) }
+            }
+        }
+    }
+
+    private fun stopGps() {
+        gpsJob?.cancel()
+        gpsJob = null
+        staleJob?.cancel()
+        staleJob = null
+        lastFix = null
+        _state.update { it.copy(gps = GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED)) }
     }
 
     private fun setCompassActive(active: Boolean) {

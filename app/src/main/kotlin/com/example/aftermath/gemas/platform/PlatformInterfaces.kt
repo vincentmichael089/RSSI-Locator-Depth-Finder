@@ -33,6 +33,12 @@ interface BluetoothScanner {
 /** GPS fixes from the platform GPS provider only. Runs while collected. */
 interface LocationSource {
     fun fixes(): Flow<GpsFix>
+
+    /**
+     * Number of satellites currently visible, for the "searching" status. The flow simply ends
+     * without values when the platform cannot report it (API 23 or missing permission).
+     */
+    fun satellites(): Flow<Int>
 }
 
 /** Compass heading in degrees clockwise from true or magnetic north, 0 until 360. */

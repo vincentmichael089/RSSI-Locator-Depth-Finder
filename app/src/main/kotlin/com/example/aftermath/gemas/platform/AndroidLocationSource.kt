@@ -7,8 +7,12 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.GnssStatus
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import com.example.aftermath.gemas.domain.GpsFix
 import kotlinx.coroutines.channels.awaitClose
@@ -53,6 +57,45 @@ class AndroidLocationSource(context: Context) : LocationSource {
             return@callbackFlow
         }
         awaitClose { manager.removeUpdates(listener) }
+    }
+
+    override fun satellites(): Flow<Int> = callbackFlow {
+        val granted = ContextCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !granted) {
+            close()
+            return@callbackFlow
+        }
+        val manager = appContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val callback = gnssCallback { trySend(it) }
+        try {
+            register(manager, callback)
+        } catch (e: SecurityException) {
+            close()
+            return@callbackFlow
+        }
+        awaitClose { unregister(manager, callback) }
+    }
+
+    @SuppressLint("MissingPermission") // permission checked by the caller
+    @RequiresApi(Build.VERSION_CODES.N)
+    private fun register(manager: LocationManager, callback: GnssStatus.Callback) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            manager.registerGnssStatusCallback(ContextCompat.getMainExecutor(appContext), callback)
+        } else {
+            @Suppress("DEPRECATION")
+            manager.registerGnssStatusCallback(callback, Handler(Looper.getMainLooper()))
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.N)
+    private fun unregister(manager: LocationManager, callback: GnssStatus.Callback) {
+        manager.unregisterGnssStatusCallback(callback)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.N)
+    private fun gnssCallback(onCount: (Int) -> Unit) = object : GnssStatus.Callback() {
+        override fun onSatelliteStatusChanged(status: GnssStatus) = onCount(status.satelliteCount)
     }
 
     private companion object {

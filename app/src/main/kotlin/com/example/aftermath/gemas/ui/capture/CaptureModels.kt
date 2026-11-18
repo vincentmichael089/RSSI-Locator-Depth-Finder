@@ -11,9 +11,33 @@ data class CaptureConfig(
     val gpsDurationMs: Long = 10_000,
     val sessionMaxAgeMs: Long = 5 * 60_000,
     val progressStepMs: Long = 100,
+    /** How long a point waits for its first good GPS fix after the RSSI window has finished. */
+    val gpsWaitTimeoutMs: Long = 60_000,
+    /** A fix newer than this may stand in for a capture window in which no fix arrived. */
+    val freshFixMaxAgeMs: Long = 5_000,
+    /** No fix for this long turns the GPS status back to Searching. */
+    val staleFixMs: Long = 15_000,
+    /** The fix a waiting point accepts must be at least this accurate (meters). */
+    val goodFixMaxAccuracyMeters: Double = 50.0,
 )
 
-enum class PointStatus { EMPTY, CAPTURING, CAPTURED }
+enum class PointStatus {
+    EMPTY,
+    CAPTURING,
+
+    /** Signal readings are done; the point waits for its first good GPS fix. */
+    WAITING_FOR_GPS,
+    CAPTURED,
+}
+
+enum class GpsUnavailableReason { NOT_STARTED, PERMISSION_MISSING, GPS_OFF }
+
+/** What the GPS chip shows. Satellite count is null when the platform cannot report it. */
+sealed interface GpsStatus {
+    data class Searching(val satellites: Int? = null) : GpsStatus
+    data class Ready(val accuracyMeters: Double) : GpsStatus
+    data class Unavailable(val reason: GpsUnavailableReason) : GpsStatus
+}
 
 data class PointState(
     val status: PointStatus = PointStatus.EMPTY,
@@ -24,6 +48,8 @@ data class PointState(
     val position: GeoPoint? = null,
     val accuracyMeters: Double? = null,
     val deviceCount: Int = 0,
+    /** Devices heard so far while recording; independent of GPS. */
+    val liveDeviceCount: Int = 0,
 )
 
 sealed interface Warning {
@@ -42,7 +68,8 @@ sealed interface Problem {
     data class PermissionMissing(val permission: String) : Problem
     data class SourceOff(val what: String) : Problem
     data class NotSupported(val what: String) : Problem
-    data object NoGpsFix : Problem
+    /** No usable GPS fix arrived within the waiting time. */
+    data object GpsTimeout : Problem
     data object NotAllCaptured : Problem
 }
 
@@ -78,6 +105,7 @@ data class UiState(
     val knownDevicesOptIn: Boolean = false,
     /** When true the map must not touch the network (cached tiles and the meter grid only). */
     val offlineMode: Boolean = false,
+    val gps: GpsStatus = GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED),
     val calibration: RssiDistanceModel = RssiDistanceModel(),
     val result: ResultState? = null,
     val warnings: Set<Warning> = emptySet(),
@@ -85,7 +113,8 @@ data class UiState(
     val headingDegrees: Float? = null,
 ) {
     val allCaptured: Boolean get() = points.all { it.status == PointStatus.CAPTURED }
-    val capturing: Boolean get() = points.any { it.status == PointStatus.CAPTURING }
+    val capturing: Boolean
+        get() = points.any { it.status == PointStatus.CAPTURING || it.status == PointStatus.WAITING_FOR_GPS }
 }
 
 sealed interface UiEvent {
@@ -95,6 +124,8 @@ sealed interface UiEvent {
     data object Reset : UiEvent
     data object Compute : UiEvent
     data class SetKnownDevicesOptIn(val enabled: Boolean) : UiEvent
+    /** The screen is visible and location permission is granted: GPS may run. */
+    data class SetLocationActive(val active: Boolean) : UiEvent
     data class SetOfflineMode(val enabled: Boolean) : UiEvent
     data class SetCalibration(val txPower: Double, val pathLossExponent: Double) : UiEvent
     data class SetCompassActive(val active: Boolean) : UiEvent

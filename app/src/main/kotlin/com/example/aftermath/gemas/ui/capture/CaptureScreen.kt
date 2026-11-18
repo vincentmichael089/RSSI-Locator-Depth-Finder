@@ -144,7 +144,7 @@ private fun Banners(state: UiState, permissionDenied: Boolean) {
         is Problem.PermissionMissing -> stringResource(R.string.problem_permission)
         is Problem.SourceOff -> stringResource(R.string.problem_source_off, p.what)
         is Problem.NotSupported -> stringResource(R.string.problem_not_supported, p.what)
-        Problem.NoGpsFix -> stringResource(R.string.problem_no_gps)
+        Problem.GpsTimeout -> stringResource(R.string.problem_gps_timeout)
         Problem.NotAllCaptured -> stringResource(R.string.problem_not_all)
     }
     problemText?.let { Banner(it, isError = true) }
@@ -185,6 +185,7 @@ private fun PointCard(
                 when (point.status) {
                     PointStatus.EMPTY -> stringResource(R.string.point_status_empty)
                     PointStatus.CAPTURING -> stringResource(R.string.point_status_recording)
+                    PointStatus.WAITING_FOR_GPS -> stringResource(R.string.point_status_waiting_gps)
                     PointStatus.CAPTURED -> stringResource(
                         R.string.point_status_captured,
                         fmt.formatAccuracy(point.accuracyMeters ?: 0.0),
@@ -193,7 +194,7 @@ private fun PointCard(
                 },
                 style = MaterialTheme.typography.bodyLarge,
             )
-            if (point.status == PointStatus.CAPTURING) {
+            if (point.status == PointStatus.CAPTURING || point.status == PointStatus.WAITING_FOR_GPS) {
                 LinearProgressIndicator(progress = { point.progress }, modifier = Modifier.fillMaxWidth())
             }
             val captured = point.status == PointStatus.CAPTURED

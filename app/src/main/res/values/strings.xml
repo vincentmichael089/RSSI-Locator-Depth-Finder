@@ -9,6 +9,7 @@
 
     <string name="point_title">Point %1$d</string>
     <string name="point_status_empty">Not recorded yet</string>
+    <string name="point_status_waiting_gps">Signal readings done. Waiting for a GPS position.</string>
     <string name="point_status_recording">Recording. Stand still.</string>
     <string name="point_status_captured">Recorded, GPS %1$s, %2$d devices</string>
     <string name="point_record">Record point %1$d</string>
@@ -41,7 +42,7 @@
     <string name="problem_permission">A permission is missing. Allow it and try again.</string>
     <string name="problem_source_off">%1$s</string>
     <string name="problem_not_supported">%1$s</string>
-    <string name="problem_no_gps">No GPS position yet. Go outside or wait a little, then record again.</string>
+    <string name="problem_gps_timeout">GPS found no position in 60 seconds. Move to open sky and record again.</string>
     <string name="problem_not_all">Record all three points first.</string>
     <string name="permission_denied">Permission denied. This feature cannot work without it.</string>
 

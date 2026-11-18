@@ -99,7 +99,7 @@ class CaptureViewModelTest {
     }
 
     @Test
-    fun scanningStopsAfterAboutFiveSecondsAndGpsAfterTen() = runTest {
+    fun scanningStopsAfterAboutFiveSecondsAndGpsKeepsRunningUntilTheResult() = runTest {
         val vm = vm()
         vm.onEvent(UiEvent.StartCapture(0))
         runCurrent()
@@ -107,11 +107,23 @@ class CaptureViewModelTest {
         assertThat(location.activeCollectors).isEqualTo(1)
         advanceTimeBy(5_100)
         assertThat(scanner.activeScans).isEqualTo(0)
+        assertThat(location.activeCollectors).isEqualTo(1) // warm GPS stays on
+    }
+
+    @Test
+    fun gpsStopsAfterTheResultIsComputed() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        for (i in 0..2) captureAt(vm, i, d)
         assertThat(location.activeCollectors).isEqualTo(1)
-        location.fixes.emit(GpsFix(origin, 2.0))
-        advanceTimeBy(5_000)
+        vm.onEvent(UiEvent.Compute)
         runCurrent()
         assertThat(location.activeCollectors).isEqualTo(0)
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED))
+        // Starting over lets the screen wake the GPS again.
+        vm.onEvent(UiEvent.Reset)
+        runCurrent()
+        assertThat(location.activeCollectors).isEqualTo(1)
     }
 
     @Test
@@ -244,14 +256,146 @@ class CaptureViewModelTest {
     }
 
     @Test
-    fun noGpsFixInTenSecondsIsAProblem() = runTest {
+    fun warmGpsMakesCaptureCompleteWithoutWaiting() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.SetLocationActive(true))
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Searching(null))
+        location.fixes.emit(GpsFix(origin, 4.0))
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Ready(4.0))
+        // GPS keeps delivering fixes during the window, as a real receiver does.
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        advanceTimeBy(1_000)
+        location.fixes.emit(GpsFix(origin, 3.0))
+        scanner.devices.emit(ScannedDevice("a", -60, false))
+        advanceTimeBy(9_200)
+        runCurrent()
+        val p = vm.state.value.points[0]
+        assertThat(p.status).isEqualTo(PointStatus.CAPTURED)
+        assertThat(p.accuracyMeters).isWithin(1e-6).of(3.0)
+        assertThat(vm.state.value.problem).isNull()
+    }
+
+    @Test
+    fun noFixInWindowThenFixArrivesCompletesThePoint() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        scanner.devices.emit(ScannedDevice("a", -60, false))
+        advanceTimeBy(10_100)
+        runCurrent()
+        // RSSI is finished and kept; the point is waiting, not failed.
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.WAITING_FOR_GPS)
+        assertThat(vm.state.value.problem).isNull()
+        assertThat(vm.state.value.capturing).isTrue()
+        advanceTimeBy(20_000)
+        location.fixes.emit(GpsFix(origin, 6.0))
+        runCurrent()
+        val p = vm.state.value.points[0]
+        assertThat(p.status).isEqualTo(PointStatus.CAPTURED)
+        assertThat(p.accuracyMeters).isWithin(1e-6).of(6.0)
+        assertThat(p.deviceCount).isEqualTo(1)
+    }
+
+    @Test
+    fun poorFixWhileWaitingIsNotAccepted() = runTest {
         val vm = vm()
         vm.onEvent(UiEvent.StartCapture(0))
         runCurrent()
         advanceTimeBy(10_100)
         runCurrent()
-        assertThat(vm.state.value.problem).isEqualTo(Problem.NoGpsFix)
+        location.fixes.emit(GpsFix(origin, 200.0))
+        runCurrent()
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.WAITING_FOR_GPS)
+        location.fixes.emit(GpsFix(origin, 10.0))
+        runCurrent()
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.CAPTURED)
+    }
+
+    @Test
+    fun noFixWithinSixtySecondsIsAClearTimeout() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        advanceTimeBy(10_100)
+        runCurrent()
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.WAITING_FOR_GPS)
+        advanceTimeBy(60_100)
+        runCurrent()
+        assertThat(vm.state.value.problem).isEqualTo(Problem.GpsTimeout)
         assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.EMPTY)
+        assertThat(vm.state.value.capturing).isFalse()
+    }
+
+    @Test
+    fun redoWhileWaitingForGpsCancelsTheWait() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        advanceTimeBy(10_100)
+        runCurrent()
+        vm.onEvent(UiEvent.RedoPoint(0))
+        runCurrent()
+        location.fixes.emit(GpsFix(origin, 3.0))
+        runCurrent()
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.EMPTY)
+    }
+
+    @Test
+    fun gpsStatusShowsSatellitesThenReadyThenSearchingWhenStale() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.SetLocationActive(true))
+        runCurrent()
+        location.satellites.emit(7)
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Searching(7))
+        location.fixes.emit(GpsFix(origin, 5.0))
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Ready(5.0))
+        advanceTimeBy(15_100)
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Searching(7))
+    }
+
+    @Test
+    fun gpsStopsWhenTheScreenIsNoLongerVisible() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.SetLocationActive(true))
+        runCurrent()
+        assertThat(location.activeCollectors).isEqualTo(1)
+        vm.onEvent(UiEvent.SetLocationActive(false))
+        runCurrent()
+        assertThat(location.activeCollectors).isEqualTo(0)
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED))
+    }
+
+    @Test
+    fun gpsFailuresBecomeUnavailableReasons() = runTest {
+        location.failure = SourceUnavailable.PermissionMissing("p")
+        val vm = vm()
+        vm.onEvent(UiEvent.SetLocationActive(true))
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Unavailable(GpsUnavailableReason.PERMISSION_MISSING))
+        location.failure = SourceUnavailable.Disabled("GPS")
+        vm.onEvent(UiEvent.SetLocationActive(false))
+        vm.onEvent(UiEvent.SetLocationActive(true))
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Unavailable(GpsUnavailableReason.GPS_OFF))
+    }
+
+    @Test
+    fun liveDeviceCountGrowsWhileRecordingAndIsIndependentOfGps() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        assertThat(vm.state.value.points[0].liveDeviceCount).isEqualTo(0)
+        scanner.devices.emit(ScannedDevice("a", -60, false))
+        scanner.devices.emit(ScannedDevice("a", -61, false))
+        scanner.devices.emit(ScannedDevice("b", -70, false))
+        runCurrent()
+        assertThat(vm.state.value.points[0].liveDeviceCount).isEqualTo(2)
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Searching(null)) // no GPS fix yet
     }
 
     @Test

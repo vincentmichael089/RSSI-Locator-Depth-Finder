@@ -12,6 +12,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.aftermath.gemas.R
 import com.example.aftermath.gemas.ui.map.MapPane
@@ -67,6 +69,13 @@ fun CaptureRoute(
             showReason = true
         }
     }
+
+    // GPS warms up while the screen is visible and location permission is already granted.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        val granted = Permissions.missing(context, Permissions.forLocation()).isEmpty()
+        viewModel.onEvent(UiEvent.SetLocationActive(granted))
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onEvent(UiEvent.SetLocationActive(false)) }
 
     CaptureScreen(
         state = state,
