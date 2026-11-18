@@ -17,6 +17,8 @@ data class CaptureConfig(
     val freshFixMaxAgeMs: Long = 5_000,
     /** No fix for this long turns the GPS status back to Searching. */
     val staleFixMs: Long = 15_000,
+    /** The my-location marker is drawn greyed when the newest fix is older than this. */
+    val markerStaleMs: Long = 30_000,
     /** The fix a waiting point accepts must be at least this accurate (meters). */
     val goodFixMaxAccuracyMeters: Double = 50.0,
 )
@@ -104,6 +106,9 @@ data class ResultState(
     val gpsPoor: Boolean,
 )
 
+/** Latest GPS position for the "my location" marker on the map. */
+data class MyLocation(val position: GeoPoint, val accuracyMeters: Double, val stale: Boolean = false)
+
 data class UiState(
     val points: List<PointState> = List(3) { PointState() },
     val knownDevicesOptIn: Boolean = false,
@@ -111,6 +116,7 @@ data class UiState(
     val offlineMode: Boolean = false,
     /** First GPS position seen, so the map can centre on the user before point 1 exists. */
     val firstFixPosition: GeoPoint? = null,
+    val myLocation: MyLocation? = null,
     val gps: GpsStatus = GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED),
     val calibration: RssiDistanceModel = RssiDistanceModel(),
     val result: ResultState? = null,

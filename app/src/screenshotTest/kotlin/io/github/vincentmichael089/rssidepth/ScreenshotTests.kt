@@ -145,6 +145,8 @@ private val fakeMap: @Composable (Modifier, Boolean) -> Unit = { modifier, fill 
         modifier = modifier,
         onZoomIn = {},
         onZoomOut = {},
+        onMyLocation = {},
+        locationMessage = null,
     ) {
         Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color(0xFFCFE3C8)), contentAlignment = Alignment.Center) {
             Text("Map tiles")
@@ -240,3 +242,22 @@ fun RedoTall() = Host(redoState, dark = androidx.compose.foundation.isSystemInDa
 // Demo mode (debug builds only): the persistent banner above everything else.
 @PreviewTest @SmallPhoneBothThemes @Composable
 fun DemoSmall() = Host(partialState, dark = androidx.compose.foundation.isSystemInDarkTheme(), demo = true)
+
+// The "My location" button with the no-fix message (the map itself is a stand-in).
+@Composable
+private fun MyLocationMessage(dark: Boolean) {
+    GemasTheme(darkTheme = dark) {
+        androidx.compose.material3.Surface {
+            MapPaneLayout(
+                state = UiState(headingDegrees = 30f), selected = null, hasTarget = true, fillHeight = false,
+                modifier = Modifier.fillMaxSize(), onZoomIn = {}, onZoomOut = {}, onMyLocation = {},
+                locationMessage = "No GPS position yet",
+            ) {
+                Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color(0xFFCFE3C8)))
+            }
+        }
+    }
+}
+
+@PreviewTest @SmallPhoneBothThemes @Composable
+fun MyLocationNoFix() = MyLocationMessage(dark = androidx.compose.foundation.isSystemInDarkTheme())

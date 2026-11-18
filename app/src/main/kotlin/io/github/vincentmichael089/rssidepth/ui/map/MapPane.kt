@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -73,13 +74,14 @@ import org.osmdroid.util.GeoPoint as OsmGeoPoint
 private val MapButtonSize = 56.dp
 private val MapHeightCompact = 320.dp
 
-/** Smallest map that still fits north arrow, zoom buttons and the scale bar without touching. */
-private val MapHeightMin = 250.dp
+/** Smallest map that still fits north arrow, three right-hand buttons and the scale bar without touching. */
+private val MapHeightMin = 300.dp
 
 /** Before anything is known: a world view (zoom 3) with an explanatory hint on top of it. */
 private const val DEFAULT_ZOOM = 3.0
 private const val GPS_ZOOM = 17.0
 private const val CAPTURE_ZOOM = 18.0
+private const val MESSAGE_MILLIS = 3_000L
 
 sealed interface SaveStatus {
     data object Idle : SaveStatus
@@ -225,6 +227,15 @@ fun MapPane(
         }
     }
 
+    var locationMessage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(locationMessage) {
+        if (locationMessage != null) {
+            delay(MESSAGE_MILLIS)
+            locationMessage = null
+        }
+    }
+    val noFixText = stringResource(R.string.my_location_none)
+
     val located = state.result?.devices.orEmpty().filterIsInstance<DeviceOutcome.Located>()
     val selected = located.firstOrNull { it.id == selectedDeviceId }
 
@@ -236,6 +247,16 @@ fun MapPane(
         modifier = modifier,
         onZoomIn = { mapView.controller.zoomIn() },
         onZoomOut = { mapView.controller.zoomOut() },
+        onMyLocation = {
+            when (val action = myLocationAction(state.myLocation)) {
+                is MyLocationAction.Centre -> {
+                    mapView.controller.setZoom(zoomForCentring(mapView.zoomLevelDouble))
+                    mapView.controller.animateTo(OsmGeoPoint(action.position.latitude, action.position.longitude))
+                }
+                MyLocationAction.NoFix -> locationMessage = noFixText
+            }
+        },
+        locationMessage = locationMessage,
     ) {
         AndroidView(
             factory = { mapView },
@@ -248,6 +269,8 @@ fun MapPane(
                 overlay.devices = located.map {
                     MapDevice(it.id, it.isKnown, fmt.format(it.depthMeters), OsmGeoPoint(it.position.latitude, it.position.longitude))
                 }
+                overlay.myLocation = state.myLocation
+                overlay.heading = state.headingDegrees
                 overlay.selectedId = selectedDeviceId
                 overlay.expandedIds = expanded.toSet()
                 overlay.showGrid = state.offlineMode
@@ -273,6 +296,8 @@ fun MapPaneLayout(
     modifier: Modifier,
     onZoomIn: () -> Unit,
     onZoomOut: () -> Unit,
+    onMyLocation: () -> Unit,
+    locationMessage: String?,
     mapContent: @Composable BoxScope.() -> Unit,
 ) {
     val fmt = LocalUnitFormatter.current
@@ -286,9 +311,11 @@ fun MapPaneLayout(
             Column(Modifier.align(Alignment.CenterEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ZoomButton("+", stringResource(R.string.map_zoom_in), onZoomIn)
                 ZoomButton("\u2212", stringResource(R.string.map_zoom_out), onZoomOut)
+                MyLocationButton(onMyLocation)
             }
             // Top-left: the selected position, or the hint while nothing is known yet.
             val topLeft: String? = when {
+                locationMessage != null -> locationMessage
                 selected != null -> stringResource(
                     R.string.result_position,
                     fmt.formatLatLon(selected.position.latitude, selected.position.longitude),
@@ -321,6 +348,31 @@ private fun LegendItem(isKnown: Boolean, text: String) {
         DeviceDot(isKnown = isKnown)
         Spacer(Modifier.width(6.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** A crosshair button: centres the map on the latest GPS position. 56 dp, like the zoom buttons. */
+@Composable
+private fun MyLocationButton(onClick: () -> Unit) {
+    val description = stringResource(R.string.my_location)
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = Modifier.size(MapButtonSize).semantics { contentDescription = description },
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        val color = MaterialTheme.colorScheme.onSecondaryContainer
+        Canvas(Modifier.size(24.dp)) {
+            val r = size.minDimension * 0.28f
+            drawCircle(color, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+            drawCircle(color, radius = r * 0.35f)
+            val tick = size.minDimension * 0.18f
+            val c = center
+            val reach = r + tick
+            drawLine(color, androidx.compose.ui.geometry.Offset(c.x, c.y - reach), androidx.compose.ui.geometry.Offset(c.x, c.y - r), strokeWidth = 2.dp.toPx())
+            drawLine(color, androidx.compose.ui.geometry.Offset(c.x, c.y + r), androidx.compose.ui.geometry.Offset(c.x, c.y + reach), strokeWidth = 2.dp.toPx())
+            drawLine(color, androidx.compose.ui.geometry.Offset(c.x - reach, c.y), androidx.compose.ui.geometry.Offset(c.x - r, c.y), strokeWidth = 2.dp.toPx())
+            drawLine(color, androidx.compose.ui.geometry.Offset(c.x + r, c.y), androidx.compose.ui.geometry.Offset(c.x + reach, c.y), strokeWidth = 2.dp.toPx())
+        }
     }
 }
 

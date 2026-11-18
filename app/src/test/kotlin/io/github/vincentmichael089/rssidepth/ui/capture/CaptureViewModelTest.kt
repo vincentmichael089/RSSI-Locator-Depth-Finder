@@ -499,4 +499,35 @@ class CaptureViewModelTest {
         assertThat(vm.state.value.problem).isEqualTo(Problem.GpsTimeout)
         assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Record(0, again = true))
     }
+
+    @Test
+    fun myLocationFollowsFixesAndGreysOutAfterThirtySeconds() = runTest {
+        val vm = vm()
+        assertThat(vm.state.value.myLocation).isNull()
+        vm.onEvent(UiEvent.SetLocationActive(true))
+        runCurrent()
+        location.fixes.emit(GpsFix(origin, 4.0))
+        runCurrent()
+        assertThat(vm.state.value.myLocation).isEqualTo(MyLocation(origin, 4.0, stale = false))
+        advanceTimeBy(29_000)
+        assertThat(vm.state.value.myLocation!!.stale).isFalse()
+        advanceTimeBy(1_100)
+        assertThat(vm.state.value.myLocation!!.stale).isTrue()
+        // A new fix makes it fresh again.
+        location.fixes.emit(GpsFix(GeoPoint(1.0, 2.0), 3.0))
+        runCurrent()
+        assertThat(vm.state.value.myLocation).isEqualTo(MyLocation(GeoPoint(1.0, 2.0), 3.0, stale = false))
+    }
+
+    @Test
+    fun myLocationStaysAfterTheResultAndStillGreysOut() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        for (i in 0..2) captureAt(vm, i, d)
+        vm.onEvent(UiEvent.Compute) // stops the GPS
+        runCurrent()
+        assertThat(vm.state.value.myLocation).isNotNull()
+        advanceTimeBy(31_000)
+        assertThat(vm.state.value.myLocation!!.stale).isTrue()
+    }
 }

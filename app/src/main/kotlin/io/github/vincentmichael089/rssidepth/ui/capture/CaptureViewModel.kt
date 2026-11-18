@@ -58,6 +58,7 @@ class CaptureViewModel(
     // GPS runs while the screen is visible, so a cold start can finish before the first capture.
     private var gpsJob: Job? = null
     private var staleJob: Job? = null
+    private var markerStaleJob: Job? = null
     private var locationWanted = false
     private var lastFix: GpsFix? = null
     private var lastFixAtMs = 0L
@@ -220,6 +221,7 @@ class CaptureViewModel(
                 headingDegrees = it.headingDegrees,
                 gps = it.gps,
                 firstFixPosition = it.firstFixPosition,
+                myLocation = it.myLocation,
             )
         }
         updateGps()
@@ -299,7 +301,14 @@ class CaptureViewModel(
                         it.copy(
                             gps = GpsStatus.Ready(fix.accuracyMeters),
                             firstFixPosition = it.firstFixPosition ?: fix.position,
+                            myLocation = MyLocation(fix.position, fix.accuracyMeters),
                         )
+                    }
+                    // Not cancelled by stopGps: after the result the marker just greys out.
+                    markerStaleJob?.cancel()
+                    markerStaleJob = viewModelScope.launch {
+                        delay(config.markerStaleMs)
+                        _state.update { s -> s.copy(myLocation = s.myLocation?.copy(stale = true)) }
                     }
                     staleJob?.cancel()
                     staleJob = viewModelScope.launch {

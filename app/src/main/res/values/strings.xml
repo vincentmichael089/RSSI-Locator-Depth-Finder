@@ -104,4 +104,6 @@
     <string name="demo_banner">DEMO: simulated data</string>
     <string name="demo_toggle_title">Demo mode (debug build only)</string>
     <string name="demo_toggle_note">Simulated GPS and Bluetooth, no permissions needed. Switching starts over.</string>
+    <string name="my_location">My location</string>
+    <string name="my_location_none">No GPS position yet</string>
 </resources>

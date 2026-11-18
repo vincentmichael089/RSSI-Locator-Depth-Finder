@@ -9,6 +9,7 @@ import android.util.TypedValue
 import android.view.MotionEvent
 import androidx.compose.ui.graphics.toArgb
 import io.github.vincentmichael089.rssidepth.format.UnitFormatter
+import io.github.vincentmichael089.rssidepth.ui.capture.MyLocation
 import io.github.vincentmichael089.rssidepth.ui.theme.DeviceColors
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -32,6 +33,10 @@ class ResultOverlay(
     var selectedId: Int? = null
     var expandedIds: Set<Int> = emptySet()
     var showGrid: Boolean = false
+
+    /** Latest GPS fix and compass heading (degrees clockwise from north) for the position arrow. */
+    var myLocation: MyLocation? = null
+    var heading: Float? = null
 
     private val metrics = context.resources.displayMetrics
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, metrics)
@@ -60,6 +65,12 @@ class ResultOverlay(
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = dp(1f); color = 0x66607080
     }
+    private val accuracyFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val accuracyStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1.5f) }
+    private val arrowFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val arrowOutline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = dp(3f); color = 0xFFFFFFFF.toInt(); strokeJoin = Paint.Join.ROUND
+    }
     private val tmp = Point()
 
     private var placed: List<PlacedDot> = emptyList()
@@ -82,6 +93,8 @@ class ResultOverlay(
             px.forEachIndexed { i, (x, y) -> label(c, "P${i + 1}", x + dp(8f), y - dp(8f)) }
         }
 
+        drawMyLocation(c, proj, metersPerPixel)
+
         val inputs = devices.map {
             proj.toPixels(it.position, tmp)
             DotInput(it.id, tmp.x.toFloat(), tmp.y.toFloat())
@@ -102,6 +115,49 @@ class ResultOverlay(
         }
 
         if (metersPerPixel > 0) drawScaleBar(c, osmv, metersPerPixel)
+    }
+
+    /**
+     * A dark navigation arrow with a white outline (not round, not blue or orange, so it cannot be
+     * mistaken for a device), rotated by the compass heading, inside a translucent accuracy circle.
+     * Greyed when the fix is stale. Without a heading it is a plain dark dot.
+     */
+    private fun drawMyLocation(c: Canvas, proj: org.osmdroid.views.Projection, mpp: Double) {
+        val loc = myLocation ?: return
+        val p = proj.toPixels(GeoPoint(loc.position.latitude, loc.position.longitude), Point())
+        val x = p.x.toFloat()
+        val y = p.y.toFloat()
+        val radius = accuracyRadiusPx(loc.accuracyMeters, mpp, dp(14f))
+        if (radius > 0f) {
+            accuracyFill.color = if (loc.stale) 0x22808080 else 0x331B1B1B
+            accuracyStroke.color = if (loc.stale) 0x66808080 else 0x881B1B1B.toInt()
+            c.drawCircle(x, y, radius, accuracyFill)
+            c.drawCircle(x, y, radius, accuracyStroke)
+        }
+        val body = if (loc.stale) 0xFF8A8A8A.toInt() else 0xFF1B1B1B.toInt()
+        val h = heading
+        if (h == null) {
+            c.drawCircle(x, y, dp(8f), arrowOutline.also { it.style = Paint.Style.FILL })
+            arrowFill.color = body
+            c.drawCircle(x, y, dp(6f), arrowFill)
+            return
+        }
+        val r = dp(14f)
+        val arrow = Path().apply {
+            moveTo(0f, -r)
+            lineTo(0.72f * r, 0.85f * r)
+            lineTo(0f, 0.4f * r)
+            lineTo(-0.72f * r, 0.85f * r)
+            close()
+        }
+        c.save()
+        c.translate(x, y)
+        c.rotate(h)
+        arrowOutline.style = Paint.Style.STROKE
+        c.drawPath(arrow, arrowOutline)
+        arrowFill.color = body
+        c.drawPath(arrow, arrowFill)
+        c.restore()
     }
 
     private fun drawGrid(c: Canvas, osmv: MapView, proj: org.osmdroid.views.Projection, mpp: Double) {
