@@ -61,7 +61,6 @@
     <string name="map_hint">The map moves to your position when GPS is ready. Pan and zoom to choose an area to save.</string>
     <string name="map_zoom_in">Zoom in</string>
     <string name="map_zoom_out">Zoom out</string>
-    <string name="map_north_arrow">North arrow</string>
 
     <string name="permission_reason_gps">Location permission lets the GPS start searching now, so it is ready when you record the first point. The position stays on this phone.</string>
     <plurals name="warning_device_lost">
@@ -119,4 +118,8 @@
     </plurals>
     <string name="legend_known_short">Known</string>
     <string name="legend_unknown_short">Unknown</string>
+    <string name="compass_free">North arrow. The map is rotated by hand. Tap for north-up.</string>
+    <string name="compass_north_up">North arrow. The map is north-up. Tap to follow the compass heading.</string>
+    <string name="compass_north_up_only">North arrow. The map is north-up.</string>
+    <string name="compass_follow">North arrow. The map follows the compass heading. Tap for north-up.</string>
 </resources>

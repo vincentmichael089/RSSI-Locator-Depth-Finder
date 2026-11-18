@@ -599,4 +599,14 @@ class CaptureViewModelTest {
         assertThat(devices.last().id).isEqualTo(4)
         assertThat(located.all { it.signalDbm < 0 }).isTrue()
     }
+
+    @Test
+    fun compassAvailabilityIsReportedAndSurvivesReset() = runTest {
+        val with = CaptureViewModel(scanner, location, FakeCompass(isAvailable = true), paired) { 0L }
+        val without = CaptureViewModel(scanner, location, FakeCompass(isAvailable = false), paired) { 0L }
+        assertThat(with.state.value.compassAvailable).isTrue()
+        assertThat(without.state.value.compassAvailable).isFalse()
+        with.onEvent(UiEvent.Reset)
+        assertThat(with.state.value.compassAvailable).isTrue()
+    }
 }

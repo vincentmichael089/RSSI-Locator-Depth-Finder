@@ -7,6 +7,8 @@ import android.graphics.Path
 import android.graphics.Point
 import android.util.TypedValue
 import android.view.MotionEvent
+import kotlin.math.abs
+import kotlin.math.hypot
 import androidx.compose.ui.graphics.toArgb
 import io.github.vincentmichael089.rssidepth.format.UnitFormatter
 import io.github.vincentmichael089.rssidepth.ui.capture.MyLocation
@@ -27,6 +29,7 @@ class ResultOverlay(
     private val formatter: UnitFormatter,
     private val onSelect: (Int?) -> Unit,
     private val onExpandedChange: (Set<Int>) -> Unit,
+    private val onOrientation: (Float) -> Unit,
 ) : Overlay() {
     var triangle: List<GeoPoint> = emptyList()
     var devices: List<MapDevice> = emptyList()
@@ -71,16 +74,30 @@ class ResultOverlay(
     private val arrowOutline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = dp(3f); color = 0xFFFFFFFF.toInt(); strokeJoin = Paint.Join.ROUND
     }
+    private val attributionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF000000.toInt() }
+    private val attributionHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = dp(3f); color = 0xFFFFFFFF.toInt()
+    }
     private val tmp = Point()
 
     private var placed: List<PlacedDot> = emptyList()
+
+    /** Map rotation (degrees, clockwise) of the draw in progress; text is turned back by it. */
+    private var orientation = 0f
+    private var lastReported = Float.NaN
 
     override fun draw(c: Canvas, osmv: MapView, shadow: Boolean) {
         if (shadow) return
         val proj = osmv.projection
         val metersPerPixel = metersPerPixel(osmv)
+        orientation = osmv.mapOrientation
+        if (lastReported.isNaN() || abs(orientation - lastReported) > 0.01f) {
+            lastReported = orientation
+            onOrientation(orientation)
+        }
 
-        if (showGrid && metersPerPixel > 0) drawGrid(c, osmv, proj, metersPerPixel)
+        var gridStep: Double? = null
+        if (showGrid && metersPerPixel > 0) gridStep = drawGrid(c, osmv, proj, metersPerPixel)
 
         if (triangle.size == 3) {
             val px = triangle.map { val p = proj.toPixels(it, Point()); p.x.toFloat() to p.y.toFloat() }
@@ -92,9 +109,18 @@ class ResultOverlay(
             c.drawPath(path, linePaint)
             // Corner labels go outward from the triangle's centre and avoid each other.
             val names = List(px.size) { "P${it + 1}" }
-            val sizes = names.map { textPaint.measureText(it) to textPaint.textSize }
+            val rotated = abs(orientation % 360f) > 1f
+            val sizes = names.map {
+                val w = textPaint.measureText(it)
+                val h = textPaint.textSize
+                // Turned text is not axis-aligned in the rotated canvas: use a square that always contains it.
+                if (rotated) maxOf(w, h).let { m -> m to m } else w to h
+            }
             MapMath.placeLabels(px, sizes, dp(10f)).forEachIndexed { i, box ->
-                label(c, names[i], box.x, box.y + box.height * 0.8f)
+                val w = textPaint.measureText(names[i])
+                val cx = box.x + box.width / 2
+                val cy = box.y + box.height / 2
+                labelUpright(c, names[i], cx - w / 2, cy + textPaint.textSize * 0.35f, cx, cy)
             }
         }
 
@@ -116,10 +142,29 @@ class ResultOverlay(
             c.drawCircle(dot.x, dot.y, dotRadius, dotPaint)
             if (d.id == selectedId) c.drawCircle(dot.x, dot.y, dotRadius + dp(3f), ringPaint)
             val suffix = if (dot.stackedCount > 0) " +${dot.stackedCount}" else ""
-            label(c, d.label + suffix, dot.x + dotRadius + dp(4f), dot.y + dp(5f))
+            // The label sits to the right of the dot on screen, whatever the map rotation.
+            val (ox, oy) = MapRotation.rotateVector(dotRadius + dp(4f), dp(5f), -orientation)
+            label(c, d.label + suffix, dot.x + ox, dot.y + oy)
         }
 
+        // Scale bar, grid scale and attribution are screen furniture: draw them upright.
+        c.save()
+        c.concat(proj.invertedScaleRotateCanvasMatrix)
         if (metersPerPixel > 0) drawScaleBar(c, osmv, metersPerPixel)
+        gridStep?.let { label(c, formatter.formatScale(it), dp(8f), dp(20f)) }
+        drawAttribution(c, osmv)
+        c.restore()
+    }
+
+    /** The OSM attribution, bottom-right, always upright and never covered by other overlays. */
+    private fun drawAttribution(c: Canvas, osmv: MapView) {
+        val text = "\u00A9 OpenStreetMap contributors"
+        attributionPaint.textSize = dp(11f)
+        attributionHalo.textSize = dp(11f)
+        val x = osmv.width - attributionPaint.measureText(text) - dp(6f)
+        val y = osmv.height - dp(6f)
+        c.drawText(text, x, y, attributionHalo)
+        c.drawText(text, x, y, attributionPaint)
     }
 
     /**
@@ -165,17 +210,20 @@ class ResultOverlay(
         c.restore()
     }
 
-    private fun drawGrid(c: Canvas, osmv: MapView, proj: org.osmdroid.views.Projection, mpp: Double) {
+    /** Draws the meter grid (turning with the map, so it stays aligned with north) and returns its step. */
+    private fun drawGrid(c: Canvas, osmv: MapView, proj: org.osmdroid.views.Projection, mpp: Double): Double? {
         val origin = triangle.firstOrNull() ?: osmv.mapCenter as GeoPoint
         val o = proj.toPixels(origin, Point())
-        val step = MapMath.niceLength(mpp * dp(48f)).takeIf { it > 0 } ?: return
+        val step = MapMath.niceLength(mpp * dp(48f)).takeIf { it > 0 } ?: return null
         val stepPx = (step / mpp).toFloat()
-        if (stepPx < dp(8f)) return
-        var x = ((o.x % stepPx) + stepPx) % stepPx
-        while (x < osmv.width) { c.drawLine(x, 0f, x, osmv.height.toFloat(), gridPaint); x += stepPx }
-        var y = ((o.y % stepPx) + stepPx) % stepPx
-        while (y < osmv.height) { c.drawLine(0f, y, osmv.width.toFloat(), y, gridPaint); y += stepPx }
-        label(c, formatter.formatScale(step), dp(8f), dp(20f))
+        if (stepPx < dp(8f)) return null
+        // A rotated map shows corners outside the unrotated screen rectangle: cover the diagonal.
+        val extent = hypot(osmv.width.toDouble(), osmv.height.toDouble()).toFloat()
+        var x = o.x - kotlin.math.ceil((o.x + extent) / stepPx) * stepPx
+        while (x < osmv.width + extent) { c.drawLine(x, -extent, x, osmv.height + extent, gridPaint); x += stepPx }
+        var y = o.y - kotlin.math.ceil((o.y + extent) / stepPx) * stepPx
+        while (y < osmv.height + extent) { c.drawLine(-extent, y, osmv.width + extent, y, gridPaint); y += stepPx }
+        return step
     }
 
     private fun drawScaleBar(c: Canvas, osmv: MapView, mpp: Double) {
@@ -194,9 +242,15 @@ class ResultOverlay(
         label(c, formatter.formatScale(length), x0, y - dp(10f))
     }
 
-    private fun label(c: Canvas, text: String, x: Float, y: Float) {
+    /** Text at (x, y) on the (possibly rotated) canvas, turned back so it reads upright. */
+    private fun label(c: Canvas, text: String, x: Float, y: Float) = labelUpright(c, text, x, y, x, y)
+
+    private fun labelUpright(c: Canvas, text: String, x: Float, y: Float, pivotX: Float, pivotY: Float) {
+        c.save()
+        c.rotate(-orientation, pivotX, pivotY)
         c.drawText(text, x, y, textHalo)
         c.drawText(text, x, y, textPaint)
+        c.restore()
     }
 
     /** Meters per screen pixel at the map centre, measured between two points 100 px apart. */
@@ -210,7 +264,9 @@ class ResultOverlay(
     }
 
     override fun onSingleTapConfirmed(e: MotionEvent, mapView: MapView): Boolean {
-        val hit = MapMath.hitTest(placed, e.x, e.y, dotRadius * 2f)
+        // Dot positions are in the rotated canvas frame; bring the tap into it.
+        val tap = mapView.projection.unrotateAndScalePoint(e.x.toInt(), e.y.toInt(), Point())
+        val hit = MapMath.hitTest(placed, tap.x.toFloat(), tap.y.toFloat(), dotRadius * 2f)
         if (hit == null) {
             val had = expandedIds.isNotEmpty() || selectedId != null
             onExpandedChange(emptySet())

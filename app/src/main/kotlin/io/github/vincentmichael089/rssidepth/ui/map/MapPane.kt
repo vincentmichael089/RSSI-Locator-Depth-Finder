@@ -30,6 +30,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -71,7 +73,7 @@ import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.CopyrightOverlay
+import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
 import java.io.File
 import org.osmdroid.util.GeoPoint as OsmGeoPoint
 
@@ -89,6 +91,7 @@ private const val DEFAULT_ZOOM = 3.0
 private const val GPS_ZOOM = 17.0
 private const val CAPTURE_ZOOM = 18.0
 private const val MESSAGE_MILLIS = 3_000L
+private const val NORTH_ANIMATION_MS = 300
 
 sealed interface SaveStatus {
     data object Idle : SaveStatus
@@ -135,11 +138,9 @@ internal fun configureOsmdroid(context: Context) {
 }
 
 /**
- * The map and the things drawn over it, each in its own corner so they cannot collide:
- * north arrow top-right, position text top-left, zoom buttons middle-right (below the arrow), scale bar above the
- * attribution at the bottom (both drawn by the map). The legend sits below the map, not on it.
- * [fillHeight] true: the map takes the remaining height (side-by-side layouts); false: a fixed
- * height (compact layouts, inside a scrolling column).
+ * The map with its overlays (see [MapPaneLayout]) and two-finger rotation. [fillHeight] true: the
+ * map takes the remaining height (side-by-side layouts); false: a fixed height (compact layouts,
+ * inside a scrolling column).
  */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
@@ -158,7 +159,13 @@ fun MapPane(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     // Viewport and expanded dots survive rotation.
-    var viewport by rememberSaveable { mutableStateOf(doubleArrayOf(0.0, 0.0, DEFAULT_ZOOM)) }
+    // viewport = latitude, longitude, zoom, map orientation (degrees).
+    var viewport by rememberSaveable { mutableStateOf(doubleArrayOf(0.0, 0.0, DEFAULT_ZOOM, 0.0)) }
+    var modeOrdinal by rememberSaveable { mutableStateOf(RotationMode.NORTH_UP.ordinal) }
+    val mode = RotationMode.entries[modeOrdinal]
+    val orientationSet = remember { doubleArrayOf(viewport.getOrElse(3) { 0.0 }) } // last orientation we applied
+    val smoother = remember { HeadingSmoother() }
+    var orientation by remember { mutableStateOf(viewport.getOrElse(3) { 0.0 }.toFloat()) }
     var centeredOn by rememberSaveable { mutableStateOf(doubleArrayOf()) }
     var expanded by rememberSaveable { mutableStateOf(intArrayOf()) }
 
@@ -173,7 +180,9 @@ fun MapPane(
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             controller.setZoom(viewport[2])
             controller.setCenter(OsmGeoPoint(viewport[0], viewport[1]))
-            overlays.add(CopyrightOverlay(context))
+            mapOrientation = viewport.getOrElse(3) { 0.0 }.toFloat()
+            // Two-finger rotation, alongside pinch zoom and pan. The attribution is drawn by ResultOverlay.
+            overlays.add(RotationGestureOverlay(this))
             // Keep a parent scroll view from stealing map drags.
             setOnTouchListener { v, e ->
                 if (e.action == MotionEvent.ACTION_DOWN || e.action == MotionEvent.ACTION_MOVE) {
@@ -184,13 +193,13 @@ fun MapPane(
             addMapListener(object : MapListener {
                 override fun onScroll(event: ScrollEvent?): Boolean {
                     val c = mapCenter
-                    viewport = doubleArrayOf(c.latitude, c.longitude, zoomLevelDouble)
+                    viewport = doubleArrayOf(c.latitude, c.longitude, zoomLevelDouble, viewport.getOrElse(3) { 0.0 })
                     return false
                 }
 
                 override fun onZoom(event: ZoomEvent?): Boolean {
                     val c = mapCenter
-                    viewport = doubleArrayOf(c.latitude, c.longitude, zoomLevelDouble)
+                    viewport = doubleArrayOf(c.latitude, c.longitude, zoomLevelDouble, viewport.getOrElse(3) { 0.0 })
                     return false
                 }
             })
@@ -201,9 +210,49 @@ fun MapPane(
             context, fmt,
             onSelect = onSelectDevice,
             onExpandedChange = { expanded = it.toIntArray() },
+            onOrientation = { degrees ->
+                // Called from the overlay whenever the map orientation changes.
+                val n = MapRotation.normalize(degrees.toDouble())
+                orientation = n.toFloat()
+                viewport = viewport.copyOf(4).also { it[3] = n }
+                // A rotation we did not make ourselves is the user's two-finger gesture.
+                if (modeOrdinal != RotationMode.FREE.ordinal && MapRotation.isManualRotation(n, orientationSet[0])) {
+                    modeOrdinal = RotationMode.FREE.ordinal
+                }
+            },
         ).also { mapView.overlays.add(it) }
     }
     handle.mapView = mapView
+
+    fun applyOrientation(degrees: Double) {
+        orientationSet[0] = MapRotation.normalize(degrees)
+        mapView.mapOrientation = degrees.toFloat()
+    }
+
+    // North-up: turn the map back to 0 along the shorter way.
+    LaunchedEffect(mode) {
+        when (mode) {
+            RotationMode.NORTH_UP -> {
+                val start = MapRotation.normalize(mapView.mapOrientation.toDouble())
+                val delta = MapRotation.shortestDelta(start, 0.0)
+                if (kotlin.math.abs(delta) > 0.01) {
+                    animate(0f, 1f, animationSpec = tween(NORTH_ANIMATION_MS)) { f, _ -> applyOrientation(start + delta * f) }
+                }
+                applyOrientation(0.0)
+            }
+            RotationMode.FOLLOW_HEADING -> smoother.reset()
+            RotationMode.FREE -> Unit
+        }
+    }
+    // Follow heading: smoothed and rate limited so the map does not jitter.
+    LaunchedEffect(state.headingDegrees, mode) {
+        val heading = state.headingDegrees
+        if (mode == RotationMode.FOLLOW_HEADING && heading != null) {
+            smoother.update(heading.toDouble(), android.os.SystemClock.uptimeMillis())?.let {
+                applyOrientation(MapRotation.orientationForHeading(it))
+            }
+        }
+    }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -256,6 +305,9 @@ fun MapPane(
         onZoomIn = { mapView.controller.zoomIn() },
         onZoomOut = { mapView.controller.zoomOut() },
         onGpsClick = onGpsClick,
+        mode = mode,
+        orientationDegrees = orientation,
+        onCompassClick = { modeOrdinal = MapRotation.nextMode(mode, state.compassAvailable).ordinal },
         onMyLocation = {
             when (val action = myLocationAction(state.myLocation)) {
                 is MyLocationAction.Centre -> {
@@ -308,6 +360,9 @@ fun MapPaneLayout(
     onZoomOut: () -> Unit,
     onMyLocation: () -> Unit,
     onGpsClick: () -> Unit,
+    mode: RotationMode,
+    orientationDegrees: Float,
+    onCompassClick: () -> Unit,
     locationMessage: String?,
     mapContent: @Composable BoxScope.() -> Unit,
 ) {
@@ -320,7 +375,7 @@ fun MapPaneLayout(
             state.gps, onGpsClick,
             Modifier.align(Alignment.TopStart).padding(top = 8.dp, start = 8.dp, end = EndButtonsInset),
         )
-        NorthArrow(state.headingDegrees, Modifier.align(Alignment.TopEnd).padding(8.dp))
+        CompassButton(mode, orientationDegrees, state.compassAvailable, onCompassClick, Modifier.align(Alignment.TopEnd).padding(8.dp))
         Column(Modifier.align(Alignment.CenterEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ZoomButton("+", stringResource(R.string.map_zoom_in), onZoomIn)
             ZoomButton("\u2212", stringResource(R.string.map_zoom_out), onZoomOut)
@@ -472,19 +527,35 @@ private fun ZoomButton(symbol: String, description: String, onClick: () -> Unit)
     ) { Text(symbol, style = MaterialTheme.typography.titleLarge) }
 }
 
-/** Arrow pointing to true north relative to the top of the phone, from the compass heading. */
+/**
+ * North arrow as a button (48 dp). The arrow always points to true north relative to the current
+ * map rotation. Tap: free -> north-up -> follow heading -> north-up (no follow mode without a
+ * compass). In follow mode the arrow is drawn in the primary colour.
+ */
 @Composable
-private fun NorthArrow(headingDegrees: Float?, modifier: Modifier) {
-    if (headingDegrees == null) return
-    val description = stringResource(R.string.map_north_arrow)
+fun CompassButton(
+    mode: RotationMode,
+    orientationDegrees: Float,
+    compassAvailable: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val description = stringResource(
+        when (mode) {
+            RotationMode.FREE -> R.string.compass_free
+            RotationMode.NORTH_UP -> if (compassAvailable) R.string.compass_north_up else R.string.compass_north_up_only
+            RotationMode.FOLLOW_HEADING -> R.string.compass_follow
+        },
+    )
     Surface(
-        modifier.size(48.dp).semantics { contentDescription = description },
+        onClick = onClick,
+        modifier = modifier.size(48.dp).semantics { contentDescription = description },
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
     ) {
-        val arrowColor = MaterialTheme.colorScheme.onSurface
+        val arrowColor = if (mode == RotationMode.FOLLOW_HEADING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         Canvas(Modifier.size(48.dp)) {
-            rotate(-headingDegrees, pivot = center) {
+            rotate(MapRotation.northArrowAngle(orientationDegrees.toDouble()).toFloat(), pivot = center) {
                 val path = Path().apply {
                     moveTo(center.x, center.y - size.height * 0.38f)
                     lineTo(center.x + size.width * 0.16f, center.y + size.height * 0.2f)

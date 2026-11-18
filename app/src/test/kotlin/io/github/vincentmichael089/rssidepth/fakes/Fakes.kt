@@ -37,7 +37,7 @@ class FakeLocationSource : LocationSource {
     }
 }
 
-class FakeCompass(private val heading: Float = 0f) : Compass {
+class FakeCompass(private val heading: Float = 0f, override val isAvailable: Boolean = true) : Compass {
     override fun headingDegrees(): Flow<Float> = flowOf(heading)
 }
 

@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.callbackFlow
 class AndroidCompass(context: Context) : Compass {
     private val sensorManager = context.applicationContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
 
+    override val isAvailable: Boolean =
+        sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null
+
     override fun headingDegrees(): Flow<Float> = callbackFlow {
         val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         if (sensor == null) {

@@ -43,6 +43,9 @@ interface LocationSource {
 
 /** Compass heading in degrees clockwise from true or magnetic north, 0 until 360. */
 interface Compass {
+    /** False on phones without a rotation vector sensor: the map then has no "follow heading". */
+    val isAvailable: Boolean
+
     fun headingDegrees(): Flow<Float>
 }
 

@@ -47,7 +47,7 @@ class CaptureViewModel(
         val knownKeys: Set<String>,
     )
 
-    private val _state = MutableStateFlow(UiState())
+    private val _state = MutableStateFlow(UiState(compassAvailable = compass.isAvailable))
     val state: StateFlow<UiState> = _state
 
     private val captures = arrayOfNulls<Capture>(3)
@@ -228,6 +228,7 @@ class CaptureViewModel(
                 gps = it.gps,
                 firstFixPosition = it.firstFixPosition,
                 myLocation = it.myLocation,
+                compassAvailable = it.compassAvailable,
             )
         }
         updateGps()

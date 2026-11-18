@@ -23,7 +23,9 @@ import io.github.vincentmichael089.rssidepth.ui.capture.CaptureScreen
 import io.github.vincentmichael089.rssidepth.ui.capture.SettingsContent
 import io.github.vincentmichael089.rssidepth.ui.map.MapHandle
 import io.github.vincentmichael089.rssidepth.ui.map.MapPaneLayout
+import io.github.vincentmichael089.rssidepth.ui.map.CompassButton
 import io.github.vincentmichael089.rssidepth.ui.map.MapSettings
+import io.github.vincentmichael089.rssidepth.ui.map.RotationMode
 import io.github.vincentmichael089.rssidepth.ui.capture.GpsStatus
 import io.github.vincentmichael089.rssidepth.ui.capture.GpsUnavailableReason
 import io.github.vincentmichael089.rssidepth.ui.capture.DeviceOutcome
@@ -170,6 +172,9 @@ private val fakeMap: @Composable (Modifier, Boolean) -> Unit = { modifier, fill 
         onZoomOut = {},
         onMyLocation = {},
         onGpsClick = {},
+        mode = RotationMode.NORTH_UP,
+        orientationDegrees = 0f,
+        onCompassClick = {},
         locationMessage = null,
     ) {
         Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color(0xFFCFE3C8)), contentAlignment = Alignment.Center) {
@@ -275,6 +280,7 @@ private fun MyLocationMessage(dark: Boolean) {
             MapPaneLayout(
                 state = UiState(headingDegrees = 30f), selected = null, hasTarget = true, fillHeight = false,
                 modifier = Modifier.fillMaxSize(), onZoomIn = {}, onZoomOut = {}, onMyLocation = {}, onGpsClick = {},
+                mode = RotationMode.NORTH_UP, orientationDegrees = 0f, onCompassClick = {},
                 locationMessage = "No GPS position yet",
             ) {
                 Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color(0xFFCFE3C8)))
@@ -321,3 +327,26 @@ annotation class SettingsDark
 
 @PreviewTest @SettingsDark @Composable
 fun SettingsSheetDark() = SettingsHost(dark = true, offline = true)
+
+// The three compass button states: north-up, rotated by hand (free) and following the heading.
+@Composable
+private fun CompassStates(dark: Boolean) {
+    GemasTheme(darkTheme = dark) {
+        androidx.compose.material3.Surface(color = androidx.compose.ui.graphics.Color(0xFFCFE3C8)) {
+            androidx.compose.foundation.layout.Row(
+                Modifier.padding(16.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+            ) {
+                CompassButton(RotationMode.NORTH_UP, 0f, true, {})
+                CompassButton(RotationMode.FREE, 40f, true, {})
+                CompassButton(RotationMode.FOLLOW_HEADING, 300f, true, {})
+            }
+        }
+    }
+}
+
+@Preview(name = "compass states", widthDp = 240, heightDp = 100)
+@Preview(name = "compass states dark", widthDp = 240, heightDp = 100, uiMode = 0x21)
+annotation class CompassPreviews
+
+@PreviewTest @CompassPreviews @Composable
+fun CompassButtons() = CompassStates(dark = androidx.compose.foundation.isSystemInDarkTheme())

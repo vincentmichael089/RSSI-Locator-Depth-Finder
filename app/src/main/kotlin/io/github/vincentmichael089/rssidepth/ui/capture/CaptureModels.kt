@@ -128,6 +128,8 @@ data class UiState(
     val warnings: Set<Warning> = emptySet(),
     val problem: Problem? = null,
     val headingDegrees: Float? = null,
+    /** Whether the phone has a compass sensor at all (decides if "follow heading" is offered). */
+    val compassAvailable: Boolean = false,
 ) {
     val allCaptured: Boolean get() = points.all { it.status == PointStatus.CAPTURED }
     val capturing: Boolean
