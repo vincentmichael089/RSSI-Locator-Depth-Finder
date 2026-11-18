@@ -101,4 +101,7 @@
         <item quantity="one">P%1$d \u00B7 Scanning\u2026 %2$d device found</item>
         <item quantity="other">P%1$d \u00B7 Scanning\u2026 %2$d devices found</item>
     </plurals>
+    <string name="demo_banner">DEMO: simulated data</string>
+    <string name="demo_toggle_title">Demo mode (debug build only)</string>
+    <string name="demo_toggle_note">Simulated GPS and Bluetooth, no permissions needed. Switching starts over.</string>
 </resources>

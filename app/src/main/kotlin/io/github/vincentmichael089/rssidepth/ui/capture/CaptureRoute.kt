@@ -17,6 +17,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.vincentmichael089.rssidepth.R
+import io.github.vincentmichael089.rssidepth.demo.DemoHook
+import io.github.vincentmichael089.rssidepth.demo.NoDemoHook
 import io.github.vincentmichael089.rssidepth.ui.map.MapHandle
 import io.github.vincentmichael089.rssidepth.ui.map.MapPane
 import io.github.vincentmichael089.rssidepth.ui.map.MapSettings
@@ -36,8 +38,10 @@ fun CaptureRoute(
     widthClass: WindowWidthSizeClass,
     modifier: Modifier = Modifier,
     showMap: Boolean = true,
+    demoHook: DemoHook = NoDemoHook,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val demoActive by demoHook.active.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var pendingAction by rememberSaveable { mutableIntStateOf(NO_ACTION) }
     var showReason by rememberSaveable { mutableStateOf(false) }
@@ -73,7 +77,8 @@ fun CaptureRoute(
 
     fun request(action: Int) {
         denied = false
-        if (Permissions.missing(context, permissionsFor(action)).isEmpty()) {
+        // Demo mode needs no permissions: nothing real is read.
+        if (demoActive || Permissions.missing(context, permissionsFor(action)).isEmpty()) {
             perform(action)
         } else {
             pendingAction = action
@@ -83,7 +88,7 @@ fun CaptureRoute(
 
     // GPS warms up while the screen is visible and location permission is already granted.
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
-        val granted = Permissions.missing(context, Permissions.forLocation()).isEmpty()
+        val granted = demoActive || Permissions.missing(context, Permissions.forLocation()).isEmpty()
         viewModel.onEvent(UiEvent.SetLocationActive(granted))
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onEvent(UiEvent.SetLocationActive(false)) }
@@ -99,6 +104,12 @@ fun CaptureRoute(
         onEvent = viewModel::onEvent,
         modifier = modifier,
         onEnableGps = { request(ACTION_GPS) },
+        demoAvailable = demoHook.available,
+        demoActive = demoActive,
+        onDemoChange = { on ->
+            demoHook.setActive(on)
+            viewModel.onEvent(UiEvent.Reset) // old readings would mix real and simulated data
+        },
         selectedDeviceId = selectedDevice,
         onSelectDevice = { selectedDevice = it },
         mapPane = if (showMap) { m, fill ->

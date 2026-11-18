@@ -14,7 +14,8 @@ import io.github.vincentmichael089.rssidepth.ui.theme.GemasTheme
 
 /** Hosts the Compose UI only. No logic lives here. */
 class MainActivity : ComponentActivity() {
-    private val viewModel: CaptureViewModel by viewModels { CaptureViewModelFactory(this) }
+    private val demoHook get() = (application as RssiDepthApp).demoHook
+    private val viewModel: CaptureViewModel by viewModels { CaptureViewModelFactory(this, demoHook) }
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -22,7 +23,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             GemasTheme {
-                CaptureRoute(viewModel, calculateWindowSizeClass(this).widthSizeClass)
+                CaptureRoute(viewModel, calculateWindowSizeClass(this).widthSizeClass, demoHook = demoHook)
             }
         }
     }

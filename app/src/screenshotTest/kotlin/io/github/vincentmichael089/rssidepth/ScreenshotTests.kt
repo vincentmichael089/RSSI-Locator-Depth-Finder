@@ -157,7 +157,7 @@ private val fakeMap: @Composable (Modifier, Boolean) -> Unit = { modifier, fill 
 private val LocalPreviewState = androidx.compose.runtime.staticCompositionLocalOf { UiState() }
 
 @Composable
-private fun Host(state: UiState, dark: Boolean, pointsExpanded: Boolean = false) {
+private fun Host(state: UiState, dark: Boolean, pointsExpanded: Boolean = false, demo: Boolean = false) {
     GemasTheme(darkTheme = dark) {
         androidx.compose.runtime.CompositionLocalProvider(LocalPreviewState provides state) {
         CaptureScreen(
@@ -169,6 +169,8 @@ private fun Host(state: UiState, dark: Boolean, pointsExpanded: Boolean = false)
             onEvent = {},
             selectedDeviceId = 1,
             pointsExpandedInitially = pointsExpanded,
+            demoAvailable = demo,
+            demoActive = demo,
             mapPane = fakeMap,
             mapSettings = { MapSettings(state.offlineMode, androidx.compose.runtime.remember { MapHandle() }, {}) },
             modifier = Modifier.fillMaxSize(),
@@ -234,3 +236,7 @@ fun CapturingTall() = Host(capturingState, dark = androidx.compose.foundation.is
 
 @PreviewTest @TallPhone @Composable
 fun RedoTall() = Host(redoState, dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+// Demo mode (debug builds only): the persistent banner above everything else.
+@PreviewTest @SmallPhoneBothThemes @Composable
+fun DemoSmall() = Host(partialState, dark = androidx.compose.foundation.isSystemInDarkTheme(), demo = true)

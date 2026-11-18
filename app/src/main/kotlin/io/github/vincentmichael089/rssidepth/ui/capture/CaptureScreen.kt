@@ -32,6 +32,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -83,6 +84,9 @@ fun CaptureScreen(
     mapPane: (@Composable (Modifier, Boolean) -> Unit)? = null,
     mapSettings: (@Composable () -> Unit)? = null,
     pointsExpandedInitially: Boolean = false,
+    demoAvailable: Boolean = false,
+    demoActive: Boolean = false,
+    onDemoChange: (Boolean) -> Unit = {},
 ) {
     var showGuide by rememberSaveable { mutableStateOf(false) }
     val compact = widthClass == WindowWidthSizeClass.Compact || mapPane == null
@@ -112,6 +116,7 @@ fun CaptureScreen(
             )
         }
         Column(Modifier.padding(padding)) {
+            if (demoActive) DemoBanner()
             GpsChip(state.gps, onEnableGps, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             if (compact) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -130,7 +135,7 @@ fun CaptureScreen(
             }
         }
     }
-    if (showGuide) GuideDialog { showGuide = false }
+    if (showGuide) GuideDialog(demoAvailable, demoActive, onDemoChange) { showGuide = false }
 }
 
 /** On phones the three point cards collapse into one summary row once a result exists. */
@@ -413,7 +418,12 @@ private fun KnownDevicesToggle(enabled: Boolean, onToggle: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun GuideDialog(onDismiss: () -> Unit) {
+private fun GuideDialog(
+    demoAvailable: Boolean,
+    demoActive: Boolean,
+    onDemoChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.guide_title)) },
@@ -423,6 +433,16 @@ private fun GuideDialog(onDismiss: () -> Unit) {
                 Text(stringResource(R.string.guide_2))
                 Text(stringResource(R.string.guide_3), fontWeight = FontWeight.Bold)
                 Text(stringResource(R.string.guide_4))
+                if (demoAvailable) {
+                    // Debug builds only: the hook reports available = false in release.
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.demo_toggle_title), fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.demo_toggle_note), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = demoActive, onCheckedChange = onDemoChange)
+                    }
+                }
             }
         },
         confirmButton = {
@@ -489,5 +509,18 @@ fun GpsChip(status: GpsStatus, onEnable: () -> Unit, modifier: Modifier = Modifi
         ) { body() }
     } else {
         androidx.compose.material3.Surface(modifier, shape = shape, color = container, contentColor = content) { body() }
+    }
+}
+
+/** Persistent, impossible-to-miss marker while simulated data is in use (debug builds only). */
+@Composable
+fun DemoBanner(modifier: Modifier = Modifier) {
+    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError) {
+        Text(
+            stringResource(R.string.demo_banner),
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
