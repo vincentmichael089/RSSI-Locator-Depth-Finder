@@ -21,6 +21,7 @@ import com.example.aftermath.gemas.ui.map.MapPane
 /** Actions that may need a runtime permission first. Saved as ints across rotation. */
 private const val NO_ACTION = -1
 private const val ACTION_KNOWN_DEVICES = 100
+private const val ACTION_GPS = 101
 
 /**
  * Stateful wrapper: owns the permission flow. Each permission is requested at the moment the user
@@ -41,13 +42,19 @@ fun CaptureRoute(
     var selectedDevice by rememberSaveable { mutableStateOf<Int?>(null) }
 
     fun perform(action: Int) {
-        if (action == ACTION_KNOWN_DEVICES) viewModel.onEvent(UiEvent.SetKnownDevicesOptIn(true))
-        else viewModel.onEvent(UiEvent.StartCapture(action))
+        when (action) {
+            ACTION_KNOWN_DEVICES -> viewModel.onEvent(UiEvent.SetKnownDevicesOptIn(true))
+            ACTION_GPS -> viewModel.onEvent(UiEvent.SetLocationActive(true))
+            else -> viewModel.onEvent(UiEvent.StartCapture(action))
+        }
     }
 
     fun permissionsFor(action: Int): List<String> =
-        if (action == ACTION_KNOWN_DEVICES) Permissions.forKnownDevices(Build.VERSION.SDK_INT)
-        else Permissions.forCapture(Build.VERSION.SDK_INT)
+        when (action) {
+            ACTION_KNOWN_DEVICES -> Permissions.forKnownDevices(Build.VERSION.SDK_INT)
+            ACTION_GPS -> Permissions.forLocation()
+            else -> Permissions.forCapture(Build.VERSION.SDK_INT)
+        }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         val action = pendingAction
@@ -87,6 +94,7 @@ fun CaptureRoute(
         },
         onEvent = viewModel::onEvent,
         modifier = modifier,
+        onEnableGps = { request(ACTION_GPS) },
         selectedDeviceId = selectedDevice,
         onSelectDevice = { selectedDevice = it },
         mapPane = if (showMap) { m, fill ->
@@ -96,8 +104,11 @@ fun CaptureRoute(
 
     if (showReason && pendingAction != NO_ACTION) {
         PermissionReasonDialog(
-            reasonRes = if (pendingAction == ACTION_KNOWN_DEVICES) R.string.permission_reason_known
-            else R.string.permission_reason_capture,
+            reasonRes = when (pendingAction) {
+                ACTION_KNOWN_DEVICES -> R.string.permission_reason_known
+                ACTION_GPS -> R.string.permission_reason_gps
+                else -> R.string.permission_reason_capture
+            },
             onContinue = {
                 showReason = false
                 launcher.launch(Permissions.missing(context, permissionsFor(pendingAction)).toTypedArray())

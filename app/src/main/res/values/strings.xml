@@ -10,7 +10,6 @@
     <string name="point_title">Point %1$d</string>
     <string name="point_status_empty">Not recorded yet</string>
     <string name="point_status_waiting_gps">Signal readings done. Waiting for a GPS position.</string>
-    <string name="point_status_recording">Recording. Stand still.</string>
     <string name="point_status_captured">Recorded, GPS %1$s, %2$d devices</string>
     <string name="point_record">Record point %1$d</string>
     <string name="point_redo">Redo point %1$d</string>
@@ -71,4 +70,19 @@
     <string name="map_zoom_in">Zoom in</string>
     <string name="map_zoom_out">Zoom out</string>
     <string name="map_north_arrow">North arrow</string>
+
+    <string name="gps_searching">GPS: searching\u2026</string>
+    <string name="gps_searching_satellites">GPS: searching\u2026 (%1$s)</string>
+    <string name="gps_ready">GPS ready %1$s</string>
+    <string name="gps_tap_to_start">GPS: tap to turn on</string>
+    <string name="gps_off">GPS is off. Turn on location in the system settings.</string>
+    <string name="permission_reason_gps">Location permission lets the GPS start searching now, so it is ready when you record the first point. The position stays on this phone.</string>
+    <plurals name="gps_satellites">
+        <item quantity="one">%1$d satellite</item>
+        <item quantity="other">%1$d satellites</item>
+    </plurals>
+    <plurals name="point_status_scanning">
+        <item quantity="one">Scanning\u2026 %1$d device found. Stand still.</item>
+        <item quantity="other">Scanning\u2026 %1$d devices found. Stand still.</item>
+    </plurals>
 </resources>

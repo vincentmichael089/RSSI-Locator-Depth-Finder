@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -67,6 +68,7 @@ fun CaptureScreen(
     onToggleKnown: (Boolean) -> Unit,
     onEvent: (UiEvent) -> Unit,
     modifier: Modifier = Modifier,
+    onEnableGps: () -> Unit = {},
     selectedDeviceId: Int? = null,
     onSelectDevice: (Int?) -> Unit = {},
     mapPane: (@Composable (Modifier, Boolean) -> Unit)? = null,
@@ -89,15 +91,18 @@ fun CaptureScreen(
         val controls: @Composable (Modifier) -> Unit = { m ->
             Controls(state, permissionDenied, onCapture, onToggleKnown, onEvent, selectedDeviceId, onSelectDevice, m)
         }
-        if (widthClass == WindowWidthSizeClass.Compact || mapPane == null) {
-            Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
-                mapPane?.invoke(Modifier.fillMaxWidth(), false)
-                controls(Modifier.fillMaxWidth())
-            }
-        } else {
-            Row(Modifier.padding(padding).fillMaxSize()) {
-                mapPane(Modifier.weight(1f).fillMaxSize(), true)
-                controls(Modifier.weight(1f).verticalScroll(rememberScrollState()))
+        Column(Modifier.padding(padding)) {
+            GpsChip(state.gps, onEnableGps, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            if (widthClass == WindowWidthSizeClass.Compact || mapPane == null) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    mapPane?.invoke(Modifier.fillMaxWidth(), false)
+                    controls(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(Modifier.fillMaxSize()) {
+                    mapPane(Modifier.weight(1f).fillMaxSize(), true)
+                    controls(Modifier.weight(1f).verticalScroll(rememberScrollState()))
+                }
             }
         }
     }
@@ -184,7 +189,9 @@ private fun PointCard(
             Text(
                 when (point.status) {
                     PointStatus.EMPTY -> stringResource(R.string.point_status_empty)
-                    PointStatus.CAPTURING -> stringResource(R.string.point_status_recording)
+                    PointStatus.CAPTURING -> pluralStringResource(
+                        R.plurals.point_status_scanning, point.liveDeviceCount, point.liveDeviceCount,
+                    )
                     PointStatus.WAITING_FOR_GPS -> stringResource(R.string.point_status_waiting_gps)
                     PointStatus.CAPTURED -> stringResource(
                         R.string.point_status_captured,
@@ -365,4 +372,43 @@ fun PermissionReasonDialog(reasonRes: Int, onContinue: () -> Unit, onCancel: () 
             }
         },
     )
+}
+
+/** GPS state near the top. Tappable when GPS has not been started yet (asks for permission). */
+@Composable
+fun GpsChip(status: GpsStatus, onEnable: () -> Unit, modifier: Modifier = Modifier) {
+    val fmt = LocalUnitFormatter.current
+    val tappable = status is GpsStatus.Unavailable && status.reason != GpsUnavailableReason.GPS_OFF
+    val text = when (status) {
+        is GpsStatus.Searching ->
+            if (status.satellites == null) stringResource(R.string.gps_searching)
+            else stringResource(
+                R.string.gps_searching_satellites,
+                pluralStringResource(R.plurals.gps_satellites, status.satellites, status.satellites),
+            )
+        is GpsStatus.Ready -> stringResource(R.string.gps_ready, fmt.formatAccuracy(status.accuracyMeters))
+        is GpsStatus.Unavailable -> when (status.reason) {
+            GpsUnavailableReason.GPS_OFF -> stringResource(R.string.gps_off)
+            else -> stringResource(R.string.gps_tap_to_start)
+        }
+    }
+    val ready = status is GpsStatus.Ready
+    val container = if (ready) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    val content = if (ready) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val shape = MaterialTheme.shapes.large
+    val body: @Composable () -> Unit = {
+        Text(
+            text,
+            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            style = MaterialTheme.typography.titleSmall,
+        )
+    }
+    if (tappable) {
+        androidx.compose.material3.Surface(
+            onClick = onEnable, modifier = modifier.heightIn(min = 48.dp), shape = shape,
+            color = container, contentColor = content,
+        ) { body() }
+    } else {
+        androidx.compose.material3.Surface(modifier, shape = shape, color = container, contentColor = content) { body() }
+    }
 }

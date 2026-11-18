@@ -19,6 +19,8 @@ import com.example.aftermath.gemas.domain.GeoPoint
 import com.example.aftermath.gemas.domain.LocalPoint
 import com.example.aftermath.gemas.domain.TetrahedronError
 import com.example.aftermath.gemas.ui.capture.CaptureScreen
+import com.example.aftermath.gemas.ui.capture.GpsStatus
+import com.example.aftermath.gemas.ui.capture.GpsUnavailableReason
 import com.example.aftermath.gemas.ui.capture.DeviceOutcome
 import com.example.aftermath.gemas.ui.capture.PointState
 import com.example.aftermath.gemas.ui.capture.PointStatus
@@ -62,10 +64,12 @@ private val captured = PointState(
 private val emptyState = UiState()
 
 private val capturingState = UiState(
-    points = listOf(captured, PointState(PointStatus.CAPTURING, 0.45f, heightOffsetMeters = 1.5), PointState()),
+    gps = GpsStatus.Searching(7),
+    points = listOf(PointState(PointStatus.CAPTURING, 0.45f, liveDeviceCount = 3), PointState(), PointState()),
 )
 
 private val resultState = UiState(
+    gps = GpsStatus.Ready(4.0),
     points = listOf(captured, captured.copy(heightOffsetMeters = 1.5), captured.copy(heightOffsetMeters = -1.0)),
     knownDevicesOptIn = true,
     warnings = setOf(Warning.DeviceLost(1)),
