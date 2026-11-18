@@ -91,7 +91,14 @@ class CaptureViewModel(
         if (sessionStartMs == null) sessionStartMs = clock()
         locationWanted = true
         updateGps()
-        updatePoint(index) { PointState(PointStatus.CAPTURING, 0f, it.heightOffsetMeters) }
+        updatePoint(index) {
+            PointState(
+                status = PointStatus.CAPTURING,
+                heightOffsetMeters = it.heightOffsetMeters,
+                secondsLeft = secondsLeft(maxOf(config.rssiDurationMs, config.gpsDurationMs), 0),
+                hasBeenRecorded = it.hasBeenRecorded,
+            )
+        }
         _state.update { it.copy(result = null, problem = null) }
         refreshWarnings()
         captureJob = viewModelScope.launch { runCapture(index) }
@@ -123,7 +130,7 @@ class CaptureViewModel(
                         delay(config.progressStepMs)
                         elapsed += config.progressStepMs
                         val p = (elapsed.toFloat() / total).coerceIn(0f, 1f)
-                        updatePoint(index) { it.copy(progress = p) }
+                        updatePoint(index) { it.copy(progress = p, secondsLeft = secondsLeft(total, elapsed)) }
                     }
                 }
             }
@@ -148,6 +155,7 @@ class CaptureViewModel(
                 position = fix.position,
                 accuracyMeters = fix.accuracyMeters,
                 deviceCount = medians.size,
+                hasBeenRecorded = true,
             )
         }
         refreshWarnings()
@@ -171,9 +179,12 @@ class CaptureViewModel(
         return first?.let { ReadingAggregator.meanFix(listOf(it)) }
     }
 
+    private fun secondsLeft(totalMs: Long, elapsedMs: Long): Int =
+        Math.ceil((totalMs - elapsedMs).coerceAtLeast(0L) / 1000.0).toInt()
+
     private fun failCapture(index: Int, problem: Problem) {
         captures[index] = null
-        updatePoint(index) { PointState(heightOffsetMeters = it.heightOffsetMeters) }
+        updatePoint(index) { PointState(heightOffsetMeters = it.heightOffsetMeters, hasBeenRecorded = it.hasBeenRecorded) }
         _state.update { it.copy(problem = problem) }
         refreshWarnings()
     }
@@ -191,7 +202,7 @@ class CaptureViewModel(
             captureJob?.cancel()
         }
         captures[index] = null
-        updatePoint(index) { PointState(heightOffsetMeters = it.heightOffsetMeters) }
+        updatePoint(index) { PointState(heightOffsetMeters = it.heightOffsetMeters, hasBeenRecorded = it.hasBeenRecorded) }
         _state.update { it.copy(result = null, problem = null) }
         refreshWarnings()
         updateGps()

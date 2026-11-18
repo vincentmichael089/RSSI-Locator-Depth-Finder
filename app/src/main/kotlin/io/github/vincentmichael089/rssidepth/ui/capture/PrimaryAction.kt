@@ -1,0 +1,40 @@
+package io.github.vincentmichael089.rssidepth.ui.capture
+
+/** What the single primary button does (or shows) in the current state. */
+sealed interface PrimaryAction {
+    /** Record point [pointIndex] (0-based). [again] is true when that point was recorded before. */
+    data class Record(val pointIndex: Int, val again: Boolean) : PrimaryAction
+
+    /** All three points are recorded: the button computes the result. */
+    data object ShowResult : PrimaryAction
+
+    /** A capture is running: the button is disabled and shows the seconds left. */
+    data class Recording(val pointIndex: Int, val secondsLeft: Int) : PrimaryAction
+
+    /** Signal readings are done and the point waits for GPS: the button is disabled. */
+    data class WaitingForGps(val pointIndex: Int) : PrimaryAction
+
+    /** The result is shown: no primary button (the summary row covers this state). */
+    data object Done : PrimaryAction
+}
+
+/**
+ * The next step is always the lowest-numbered point that is not recorded, so after a redo of
+ * point N the target is N again and the remaining points follow. Pure, so it is unit tested.
+ */
+fun primaryAction(state: UiState): PrimaryAction {
+    state.points.forEachIndexed { i, p ->
+        when (p.status) {
+            PointStatus.CAPTURING -> return PrimaryAction.Recording(i, p.secondsLeft)
+            PointStatus.WAITING_FOR_GPS -> return PrimaryAction.WaitingForGps(i)
+            else -> Unit
+        }
+    }
+    if (state.result != null) return PrimaryAction.Done
+    val next = state.points.indexOfFirst { it.status == PointStatus.EMPTY }
+    return if (next >= 0) {
+        PrimaryAction.Record(next, again = state.points[next].hasBeenRecorded)
+    } else {
+        PrimaryAction.ShowResult
+    }
+}

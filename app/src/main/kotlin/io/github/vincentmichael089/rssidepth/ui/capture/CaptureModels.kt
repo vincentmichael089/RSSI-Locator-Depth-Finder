@@ -50,6 +50,10 @@ data class PointState(
     val deviceCount: Int = 0,
     /** Devices heard so far while recording; independent of GPS. */
     val liveDeviceCount: Int = 0,
+    /** Whole seconds of the capture window still to go, while recording. */
+    val secondsLeft: Int = 0,
+    /** True once this point was recorded at least once; stays true after Redo ("record again"). */
+    val hasBeenRecorded: Boolean = false,
 )
 
 sealed interface Warning {

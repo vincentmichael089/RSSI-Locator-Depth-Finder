@@ -453,4 +453,50 @@ class CaptureViewModelTest {
         vm.onEvent(UiEvent.Reset)
         assertThat(vm.state.value.firstFixPosition).isEqualTo(origin)
     }
+
+    @Test
+    fun secondsLeftCountsDownWhileRecording() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        assertThat(vm.state.value.points[0].secondsLeft).isEqualTo(10)
+        advanceTimeBy(3_100)
+        assertThat(vm.state.value.points[0].secondsLeft).isEqualTo(7)
+        assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Recording(0, 7))
+    }
+
+    @Test
+    fun primaryActionFollowsASessionIncludingARedo() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Record(0, again = false))
+        captureAt(vm, 0, d)
+        assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Record(1, again = false))
+        captureAt(vm, 1, d)
+        captureAt(vm, 2, d)
+        assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.ShowResult)
+        vm.onEvent(UiEvent.RedoPoint(1))
+        assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Record(1, again = true))
+        captureAt(vm, 1, d)
+        assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.ShowResult)
+        vm.onEvent(UiEvent.Compute)
+        runCurrent()
+        assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Done)
+        vm.onEvent(UiEvent.Reset)
+        assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Record(0, again = false))
+    }
+
+    @Test
+    fun aFailedCaptureKeepsTheRecordAgainFlagOfARedonePoint() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        captureAt(vm, 0, d)
+        vm.onEvent(UiEvent.RedoPoint(0))
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        advanceTimeBy(80_000) // no GPS: waits, then times out
+        runCurrent()
+        assertThat(vm.state.value.problem).isEqualTo(Problem.GpsTimeout)
+        assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Record(0, again = true))
+    }
 }
