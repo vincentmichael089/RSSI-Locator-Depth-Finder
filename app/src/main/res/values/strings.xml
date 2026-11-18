@@ -106,4 +106,5 @@
     <string name="demo_toggle_note">Simulated GPS and Bluetooth, no permissions needed. Switching starts over.</string>
     <string name="my_location">My location</string>
     <string name="my_location_none">No GPS position yet</string>
+    <string name="gps_paused">GPS paused, tap to resume</string>
 </resources>

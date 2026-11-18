@@ -117,7 +117,7 @@ fun CaptureScreen(
         }
         Column(Modifier.padding(padding)) {
             if (demoActive) DemoBanner()
-            GpsChip(state.gps, onEnableGps, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            GpsChip(state.gps, { if (state.gps == GpsStatus.Paused) onEvent(UiEvent.ResumeGps) else onEnableGps() }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             if (compact) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     mapPane?.invoke(Modifier.fillMaxWidth(), false)
@@ -477,7 +477,8 @@ fun PermissionReasonDialog(reasonRes: Int, onContinue: () -> Unit, onCancel: () 
 @Composable
 fun GpsChip(status: GpsStatus, onEnable: () -> Unit, modifier: Modifier = Modifier) {
     val fmt = LocalUnitFormatter.current
-    val tappable = status is GpsStatus.Unavailable && status.reason != GpsUnavailableReason.GPS_OFF
+    val tappable = status == GpsStatus.Paused ||
+        (status is GpsStatus.Unavailable && status.reason != GpsUnavailableReason.GPS_OFF)
     val text = when (status) {
         is GpsStatus.Searching ->
             if (status.satellites == null) stringResource(R.string.gps_searching)
@@ -486,6 +487,7 @@ fun GpsChip(status: GpsStatus, onEnable: () -> Unit, modifier: Modifier = Modifi
                 pluralStringResource(R.plurals.gps_satellites, status.satellites, status.satellites),
             )
         is GpsStatus.Ready -> stringResource(R.string.gps_ready, fmt.formatAccuracy(status.accuracyMeters))
+        GpsStatus.Paused -> stringResource(R.string.gps_paused)
         is GpsStatus.Unavailable -> when (status.reason) {
             GpsUnavailableReason.GPS_OFF -> stringResource(R.string.gps_off)
             else -> stringResource(R.string.gps_tap_to_start)

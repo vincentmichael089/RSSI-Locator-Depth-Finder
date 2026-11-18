@@ -37,6 +37,9 @@ enum class GpsUnavailableReason { NOT_STARTED, PERMISSION_MISSING, GPS_OFF }
 /** What the GPS chip shows. Satellite count is null when the platform cannot report it. */
 sealed interface GpsStatus {
     data class Searching(val satellites: Int? = null) : GpsStatus
+
+    /** Stopped on purpose after the result; a tap resumes it. Not an error. */
+    data object Paused : GpsStatus
     data class Ready(val accuracyMeters: Double) : GpsStatus
     data class Unavailable(val reason: GpsUnavailableReason) : GpsStatus
 }
@@ -134,6 +137,9 @@ sealed interface UiEvent {
     data class SetHeightOffset(val pointIndex: Int, val meters: Double) : UiEvent
     data class RedoPoint(val pointIndex: Int) : UiEvent
     data object Reset : UiEvent
+
+    /** Wakes the GPS again after the result (the user tapped the paused chip). */
+    data object ResumeGps : UiEvent
     data object Compute : UiEvent
     data class SetKnownDevicesOptIn(val enabled: Boolean) : UiEvent
     /** The screen is visible and location permission is granted: GPS may run. */

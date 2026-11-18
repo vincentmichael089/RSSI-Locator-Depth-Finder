@@ -103,7 +103,7 @@ private val capturingState = UiState(
 
 private val resultState = UiState(
     headingDegrees = 30f,
-    gps = GpsStatus.Ready(4.0),
+    gps = GpsStatus.Paused,
     points = listOf(captured, captured.copy(heightOffsetMeters = 1.5), captured.copy(heightOffsetMeters = -1.0)),
     knownDevicesOptIn = true,
     warnings = setOf(Warning.DeviceLost(1)),

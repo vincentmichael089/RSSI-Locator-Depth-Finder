@@ -119,7 +119,7 @@ class CaptureViewModelTest {
         vm.onEvent(UiEvent.Compute)
         runCurrent()
         assertThat(location.activeCollectors).isEqualTo(0)
-        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED))
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Paused)
         // Starting over lets the screen wake the GPS again.
         vm.onEvent(UiEvent.Reset)
         runCurrent()
@@ -529,5 +529,53 @@ class CaptureViewModelTest {
         assertThat(vm.state.value.myLocation).isNotNull()
         advanceTimeBy(31_000)
         assertThat(vm.state.value.myLocation!!.stale).isTrue()
+    }
+
+    @Test
+    fun gpsIsPausedNotUnavailableAfterTheResultAndResumesOnTap() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        for (i in 0..2) captureAt(vm, i, d)
+        vm.onEvent(UiEvent.Compute)
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Paused)
+        assertThat(location.activeCollectors).isEqualTo(0)
+        vm.onEvent(UiEvent.ResumeGps)
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Searching(null))
+        assertThat(location.activeCollectors).isEqualTo(1)
+        location.fixes.emit(GpsFix(origin, 4.0))
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Ready(4.0))
+        assertThat(vm.state.value.result).isNotNull() // the result is kept
+    }
+
+    @Test
+    fun startOverClearsTheResumedFlagSoTheNextResultPausesAgain() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        for (i in 0..2) captureAt(vm, i, d)
+        vm.onEvent(UiEvent.Compute)
+        vm.onEvent(UiEvent.ResumeGps)
+        runCurrent()
+        vm.onEvent(UiEvent.Reset)
+        runCurrent()
+        assertThat(location.activeCollectors).isEqualTo(1)
+        for (i in 0..2) captureAt(vm, i, d)
+        vm.onEvent(UiEvent.Compute)
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Paused)
+        assertThat(location.activeCollectors).isEqualTo(0)
+    }
+
+    @Test
+    fun hiddenScreenAfterTheResultIsNotShownAsPaused() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        for (i in 0..2) captureAt(vm, i, d)
+        vm.onEvent(UiEvent.Compute)
+        vm.onEvent(UiEvent.SetLocationActive(false))
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED))
     }
 }

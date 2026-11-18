@@ -60,6 +60,7 @@ class CaptureViewModel(
     private var staleJob: Job? = null
     private var markerStaleJob: Job? = null
     private var locationWanted = false
+    private var gpsResumed = false
     private var lastFix: GpsFix? = null
     private var lastFixAtMs = 0L
     private var lastSatellites: Int? = null
@@ -71,6 +72,10 @@ class CaptureViewModel(
             is UiEvent.SetHeightOffset -> setHeightOffset(event.pointIndex, event.meters)
             is UiEvent.RedoPoint -> redo(event.pointIndex)
             UiEvent.Reset -> reset()
+            UiEvent.ResumeGps -> {
+                gpsResumed = true
+                updateGps()
+            }
             UiEvent.Compute -> compute()
             is UiEvent.SetKnownDevicesOptIn -> {
                 pairedDevices.setOptIn(event.enabled)
@@ -210,6 +215,7 @@ class CaptureViewModel(
     }
 
     private fun reset() {
+        gpsResumed = false
         captureJob?.cancel()
         captures.fill(null)
         sessionStartMs = null
@@ -273,13 +279,18 @@ class CaptureViewModel(
         updateGps()
     }
 
-    /** GPS runs while the screen wants it and no final result exists yet. */
+    /** GPS runs while the screen wants it and no final result exists yet (or the user resumed it). */
     private fun updateGps() {
-        val shouldRun = locationWanted && _state.value.result == null
+        val shouldRun = locationWanted && (_state.value.result == null || gpsResumed)
         if (shouldRun && gpsJob?.isActive != true) {
             startGps()
-        } else if (!shouldRun && gpsJob != null) {
-            stopGps()
+        } else if (!shouldRun) {
+            if (gpsJob != null) stopGps()
+            // After the result the GPS is paused on purpose, which is shown differently from "not started".
+            val paused = locationWanted && _state.value.result != null
+            _state.update {
+                it.copy(gps = if (paused) GpsStatus.Paused else GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED))
+            }
         }
     }
 
@@ -332,7 +343,6 @@ class CaptureViewModel(
         staleJob?.cancel()
         staleJob = null
         lastFix = null
-        _state.update { it.copy(gps = GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED)) }
     }
 
     private fun setCompassActive(active: Boolean) {
