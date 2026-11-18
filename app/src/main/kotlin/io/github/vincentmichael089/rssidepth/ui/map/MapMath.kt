@@ -35,6 +35,13 @@ data class PlacedDot(
     val visible: Boolean,
 )
 
+/** A text label's box: top-left corner and size, in pixels. */
+data class LabelBox(val x: Float, val y: Float, val width: Float, val height: Float) {
+    fun overlaps(o: LabelBox, margin: Float = 0f): Boolean =
+        x < o.x + o.width + margin && o.x < x + width + margin &&
+            y < o.y + o.height + margin && o.y < y + height + margin
+}
+
 /** Pure geometry for the map overlay and for the "Save this area" plan. No Android types. */
 object MapMath {
     /** Save-area policy: small zone only, in line with the OSM tile usage policy. */
@@ -160,4 +167,52 @@ object MapMath {
 
     @Suppress("unused")
     private fun mercatorLat(y: Double) = Math.toDegrees(atan(sinh(y)))
+
+    /**
+     * Places one label per triangle corner so labels do not overlap each other or the corners.
+     * Each label starts outward from the centroid (away from the triangle's interior); if that
+     * collides it is tried at other angles and distances. [sizes] are (width, height) per label.
+     * Result boxes are in the same order as [anchors].
+     */
+    fun placeLabels(
+        anchors: List<Pair<Float, Float>>,
+        sizes: List<Pair<Float, Float>>,
+        gap: Float,
+    ): List<LabelBox> {
+        require(anchors.size == sizes.size) { "one size per anchor" }
+        if (anchors.isEmpty()) return emptyList()
+        val cx = anchors.map { it.first }.average().toFloat()
+        val cy = anchors.map { it.second }.average().toFloat()
+        val placed = mutableListOf<LabelBox>()
+        anchors.forEachIndexed { i, (ax, ay) ->
+            var dx = ax - cx
+            var dy = ay - cy
+            val len = hypot(dx, dy)
+            // A corner on the centroid (coincident points): spread the labels around instead.
+            val baseAngle = if (len < 1e-3f) -PI / 2 + 2 * PI * i / anchors.size else kotlin.math.atan2(dy, dx).toDouble()
+            val (w, h) = sizes[i]
+            val candidates = buildList {
+                for (distance in listOf(1f, 2f, 3f)) {
+                    for (turn in listOf(0.0, 40.0, -40.0, 80.0, -80.0, 120.0, -120.0, 180.0)) {
+                        add(boxAt(ax, ay, baseAngle + Math.toRadians(turn), gap * distance, w, h))
+                    }
+                }
+            }
+            val corners = anchors.map { (px, py) -> LabelBox(px - gap / 2, py - gap / 2, gap, gap) }
+            val chosen = candidates.firstOrNull { c ->
+                placed.none { it.overlaps(c, 2f) } && corners.none { it.overlaps(c) }
+            } ?: candidates.last()
+            placed += chosen
+        }
+        return placed
+    }
+
+    /** A box whose nearest edge point is [distance] from the anchor in direction [angle]. */
+    private fun boxAt(ax: Float, ay: Float, angle: Double, distance: Float, w: Float, h: Float): LabelBox {
+        val ux = cos(angle).toFloat()
+        val uy = sin(angle).toFloat()
+        val centerX = ax + ux * distance + ux * w / 2
+        val centerY = ay + uy * distance + uy * h / 2
+        return LabelBox(centerX - w / 2, centerY - h / 2, w, h)
+    }
 }

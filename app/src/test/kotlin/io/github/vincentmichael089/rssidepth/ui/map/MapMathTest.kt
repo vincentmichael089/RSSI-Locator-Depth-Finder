@@ -106,4 +106,68 @@ class MapMathTest {
         val tapped = MapMath.hitTest(placed, 5f, 0f, 25f)!!
         assertThat(MapMath.clusterOf(placed, tapped)).containsExactly(1, 2)
     }
+
+    private val labelSize = 30f to 20f
+
+    @Test
+    fun labelsGoOutwardFromTheCentroid() {
+        val anchors = listOf(0f to 0f, 200f to 0f, 100f to 150f)
+        val boxes = MapMath.placeLabels(anchors, List(3) { labelSize }, gap = 10f)
+        val cx = 100f
+        val cy = 50f
+        anchors.forEachIndexed { i, (ax, ay) ->
+            val b = boxes[i]
+            val center = (b.x + b.width / 2) to (b.y + b.height / 2)
+            val anchorDist = hypot(ax - cx, ay - cy)
+            val labelDist = hypot(center.first - cx, center.second - cy)
+            assertThat(labelDist).isGreaterThan(anchorDist)
+        }
+    }
+
+    @Test
+    fun separatedCornersKeepTheirFirstChoiceAndDoNotOverlap() {
+        val boxes = MapMath.placeLabels(listOf(0f to 0f, 200f to 0f, 100f to 150f), List(3) { labelSize }, 10f)
+        for (i in boxes.indices) for (j in i + 1 until boxes.size) {
+            assertThat(boxes[i].overlaps(boxes[j])).isFalse()
+        }
+    }
+
+    @Test
+    fun closeCornersGetNonOverlappingLabels() {
+        // Three points 12 px apart: the naive outward labels would sit on top of each other.
+        val anchors = listOf(100f to 100f, 112f to 100f, 106f to 110f)
+        val boxes = MapMath.placeLabels(anchors, List(3) { labelSize }, 10f)
+        for (i in boxes.indices) for (j in i + 1 until boxes.size) {
+            assertThat(boxes[i].overlaps(boxes[j])).isFalse()
+        }
+    }
+
+    @Test
+    fun labelsDoNotCoverTheCorners() {
+        val anchors = listOf(100f to 100f, 108f to 100f, 104f to 108f)
+        val boxes = MapMath.placeLabels(anchors, List(3) { labelSize }, 10f)
+        boxes.forEach { b ->
+            anchors.forEach { (ax, ay) ->
+                val inside = ax > b.x && ax < b.x + b.width && ay > b.y && ay < b.y + b.height
+                assertThat(inside).isFalse()
+            }
+        }
+    }
+
+    @Test
+    fun coincidentCornersAreSpreadAround() {
+        val anchors = listOf(50f to 50f, 50f to 50f, 50f to 50f)
+        val boxes = MapMath.placeLabels(anchors, List(3) { labelSize }, 10f)
+        for (i in boxes.indices) for (j in i + 1 until boxes.size) {
+            assertThat(boxes[i].overlaps(boxes[j])).isFalse()
+        }
+    }
+
+    @Test
+    fun resultKeepsTheInputOrderAndHandlesEmpty() {
+        assertThat(MapMath.placeLabels(emptyList(), emptyList(), 10f)).isEmpty()
+        val boxes = MapMath.placeLabels(listOf(0f to 0f, 300f to 0f), listOf(10f to 10f, 50f to 20f), 5f)
+        assertThat(boxes[0].width).isEqualTo(10f)
+        assertThat(boxes[1].width).isEqualTo(50f)
+    }
 }

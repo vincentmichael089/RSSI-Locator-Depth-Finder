@@ -90,7 +90,12 @@ class ResultOverlay(
             }
             c.drawPath(path, haloPaint)
             c.drawPath(path, linePaint)
-            px.forEachIndexed { i, (x, y) -> label(c, "P${i + 1}", x + dp(8f), y - dp(8f)) }
+            // Corner labels go outward from the triangle's centre and avoid each other.
+            val names = List(px.size) { "P${it + 1}" }
+            val sizes = names.map { textPaint.measureText(it) to textPaint.textSize }
+            MapMath.placeLabels(px, sizes, dp(10f)).forEachIndexed { i, box ->
+                label(c, names[i], box.x, box.y + box.height * 0.8f)
+            }
         }
 
         drawMyLocation(c, proj, metersPerPixel)
