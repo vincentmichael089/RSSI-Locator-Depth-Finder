@@ -169,13 +169,14 @@ private val fakeMap: @Composable (Modifier, Boolean) -> Unit = { modifier, fill 
         onZoomIn = {},
         onZoomOut = {},
         onMyLocation = {},
+        onGpsClick = {},
         locationMessage = null,
     ) {
         Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color(0xFFCFE3C8)), contentAlignment = Alignment.Center) {
             Text("Map tiles")
         }
         Text("2 km", Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 40.dp))
-        Text("\u00A9 OpenStreetMap contributors", Modifier.align(Alignment.BottomEnd).padding(4.dp), style = MaterialTheme.typography.labelSmall)
+        Text("\u00A9 OpenStreetMap contributors", Modifier.align(Alignment.BottomEnd).padding(4.dp), fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 11.dp.toSp() }, lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toSp() })
     }
 }
 
@@ -273,7 +274,7 @@ private fun MyLocationMessage(dark: Boolean) {
         androidx.compose.material3.Surface {
             MapPaneLayout(
                 state = UiState(headingDegrees = 30f), selected = null, hasTarget = true, fillHeight = false,
-                modifier = Modifier.fillMaxSize(), onZoomIn = {}, onZoomOut = {}, onMyLocation = {},
+                modifier = Modifier.fillMaxSize(), onZoomIn = {}, onZoomOut = {}, onMyLocation = {}, onGpsClick = {},
                 locationMessage = "No GPS position yet",
             ) {
                 Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color(0xFFCFE3C8)))

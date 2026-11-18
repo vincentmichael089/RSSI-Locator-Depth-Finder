@@ -63,16 +63,7 @@
     <string name="map_zoom_out">Zoom out</string>
     <string name="map_north_arrow">North arrow</string>
 
-    <string name="gps_searching">GPS: searching\u2026</string>
-    <string name="gps_searching_satellites">GPS: searching\u2026 (%1$s)</string>
-    <string name="gps_ready">GPS ready %1$s</string>
-    <string name="gps_tap_to_start">GPS: tap to turn on</string>
-    <string name="gps_off">GPS is off. Turn on location in the system settings.</string>
     <string name="permission_reason_gps">Location permission lets the GPS start searching now, so it is ready when you record the first point. The position stays on this phone.</string>
-    <plurals name="gps_satellites">
-        <item quantity="one">%1$d satellite</item>
-        <item quantity="other">%1$d satellites</item>
-    </plurals>
     <plurals name="warning_device_lost">
         <item quantity="one">%1$d device lost between points</item>
         <item quantity="other">%1$d devices lost between points</item>
@@ -102,7 +93,6 @@
     <string name="demo_toggle_note">Simulated GPS and Bluetooth, no permissions needed. Switching starts over.</string>
     <string name="my_location">My location</string>
     <string name="my_location_none">No GPS position yet</string>
-    <string name="gps_paused">GPS paused, tap to resume</string>
     <string name="action_show">Show</string>
     <string name="action_hide">Hide</string>
     <string name="result_group_known">(%1$d known)</string>
@@ -118,4 +108,15 @@
         <item quantity="one">%1$d device cannot be calculated from these readings. Walk a wider triangle.</item>
         <item quantity="other">%1$d devices cannot be calculated from these readings. Walk a wider triangle.</item>
     </plurals>
+    <string name="gps_ov_searching">Searching\u2026</string>
+    <string name="gps_ov_paused">GPS paused</string>
+    <string name="gps_ov_off">GPS off</string>
+    <string name="gps_ov_start">Start GPS</string>
+    <string name="gps_ov_description">GPS: %1$s</string>
+    <plurals name="gps_ov_searching_sats">
+        <item quantity="one">Searching \u00B7 %1$d sat</item>
+        <item quantity="other">Searching \u00B7 %1$d sats</item>
+    </plurals>
+    <string name="legend_known_short">Known</string>
+    <string name="legend_unknown_short">Unknown</string>
 </resources>

@@ -4,12 +4,16 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
+import io.github.vincentmichael089.rssidepth.ui.capture.GpsUnavailableReason
+import io.github.vincentmichael089.rssidepth.ui.capture.GpsStatus
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,8 +81,8 @@ private val MapButtonSize = 56.dp
 private fun compactMapHeight(): androidx.compose.ui.unit.Dp =
     (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.6f).dp.coerceIn(320.dp, 560.dp)
 
-/** Smallest map that still fits north arrow, three right-hand buttons and the scale bar without touching. */
-private val MapHeightMin = 300.dp
+/** Smallest map that still fits arrow, three buttons, legend and scale bar without touching. */
+private val MapHeightMin = 340.dp
 
 /** Before anything is known: a world view (zoom 3) with an explanatory hint on top of it. */
 private const val DEFAULT_ZOOM = 3.0
@@ -145,6 +149,7 @@ fun MapPane(
     selectedDeviceId: Int?,
     onSelectDevice: (Int?) -> Unit,
     onEvent: (UiEvent) -> Unit,
+    onGpsClick: () -> Unit,
     fillHeight: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -250,6 +255,7 @@ fun MapPane(
         modifier = modifier,
         onZoomIn = { mapView.controller.zoomIn() },
         onZoomOut = { mapView.controller.zoomOut() },
+        onGpsClick = onGpsClick,
         onMyLocation = {
             when (val action = myLocationAction(state.myLocation)) {
                 is MyLocationAction.Centre -> {
@@ -286,10 +292,11 @@ fun MapPane(
 
 /**
  * Layout of the map pane, separate from osmdroid so screenshot tests can use it with a stand-in
- * map. Corners: north arrow top-right, hint or selected position top-left, zoom buttons
- * middle-left. The map itself draws the scale bar (above the attribution) at the bottom.
+ * map. Everything sits on the map in its own place:
+ * top-left GPS status, top-right compass/north arrow, right-middle zoom and my-location buttons,
+ * bottom-left the scale bar (drawn by the map) with the hint/position callout above it,
+ * bottom-right the legend above the OSM attribution (drawn by the map, never covered).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MapPaneLayout(
     state: UiState,
@@ -300,47 +307,124 @@ fun MapPaneLayout(
     onZoomIn: () -> Unit,
     onZoomOut: () -> Unit,
     onMyLocation: () -> Unit,
+    onGpsClick: () -> Unit,
     locationMessage: String?,
     mapContent: @Composable BoxScope.() -> Unit,
 ) {
     val fmt = LocalUnitFormatter.current
-    Column(modifier) {
-        Box(
-            (if (fillHeight) Modifier.weight(1f).fillMaxWidth().heightIn(min = MapHeightMin) else Modifier.fillMaxWidth().height(compactMapHeight()))
-                .clipToBounds(),
-        ) {
-            mapContent()
-            NorthArrow(state.headingDegrees, Modifier.align(Alignment.TopEnd).padding(8.dp))
-            Column(Modifier.align(Alignment.CenterEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ZoomButton("+", stringResource(R.string.map_zoom_in), onZoomIn)
-                ZoomButton("\u2212", stringResource(R.string.map_zoom_out), onZoomOut)
-                MyLocationButton(onMyLocation)
-            }
-            // Top-left: the selected position, or the hint while nothing is known yet.
-            val topLeft: String? = when {
-                locationMessage != null -> locationMessage
-                selected != null -> stringResource(
-                    R.string.result_position,
-                    fmt.formatLatLon(selected.position.latitude, selected.position.longitude),
-                )
-                !hasTarget -> stringResource(R.string.map_hint)
-                else -> null
-            }
-            topLeft?.let {
-                Surface(
-                    Modifier.align(Alignment.TopStart).padding(top = 8.dp, start = 8.dp, end = 64.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    shape = MaterialTheme.shapes.small,
-                ) { Text(it, Modifier.padding(8.dp), style = MaterialTheme.typography.bodyMedium) }
-            }
+    Box(
+        (if (fillHeight) modifier.heightIn(min = MapHeightMin) else modifier.height(compactMapHeight())).clipToBounds(),
+    ) {
+        mapContent()
+        GpsStatusOverlay(
+            state.gps, onGpsClick,
+            Modifier.align(Alignment.TopStart).padding(top = 8.dp, start = 8.dp, end = EndButtonsInset),
+        )
+        NorthArrow(state.headingDegrees, Modifier.align(Alignment.TopEnd).padding(8.dp))
+        Column(Modifier.align(Alignment.CenterEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ZoomButton("+", stringResource(R.string.map_zoom_in), onZoomIn)
+            ZoomButton("\u2212", stringResource(R.string.map_zoom_out), onZoomOut)
+            MyLocationButton(onMyLocation)
         }
-        FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        // Bottom-left, above the scale bar: the message, the selected position or the hint.
+        val callout: String? = when {
+            locationMessage != null -> locationMessage
+            selected != null -> stringResource(
+                R.string.result_position,
+                fmt.formatLatLon(selected.position.latitude, selected.position.longitude),
+            )
+            !hasTarget -> stringResource(R.string.map_hint)
+            else -> null
+        }
+        callout?.let {
+            Surface(
+                Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = EndButtonsInset, bottom = CalloutBottomInset),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                shape = MaterialTheme.shapes.small,
+            ) { Text(it, Modifier.padding(8.dp), style = MaterialTheme.typography.bodyMedium) }
+        }
+        MapLegend(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = LegendBottomInset))
+    }
+}
+
+/** Space kept free at the right edge for the button column (56 dp + padding). */
+private val EndButtonsInset = 72.dp
+
+/** The scale bar label sits at about this height above the bottom; the callout stays above it. */
+private val CalloutBottomInset = 110.dp
+
+/** The attribution is about 20 dp tall at the bottom edge; the legend sits above it. */
+private val LegendBottomInset = 28.dp
+
+/**
+ * GPS status as a small translucent dark container with a status dot, readable on any tiles and in
+ * sunlight (white on a near-black translucent fill, far above 4.5:1). Tappable when tapping helps.
+ */
+@Composable
+fun GpsStatusOverlay(status: GpsStatus, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val fmt = LocalUnitFormatter.current
+    val tappable = status == GpsStatus.Paused ||
+        (status is GpsStatus.Unavailable && status.reason != GpsUnavailableReason.GPS_OFF)
+    val dot = when (status) {
+        is GpsStatus.Searching -> Color(0xFFFFB300) // amber
+        is GpsStatus.Ready -> Color(0xFF4CAF50) // green
+        else -> Color(0xFFB0B0B0) // grey: paused, off, not started
+    }
+    val text = when (status) {
+        is GpsStatus.Searching ->
+            if (status.satellites == null) stringResource(R.string.gps_ov_searching)
+            else pluralStringResource(R.plurals.gps_ov_searching_sats, status.satellites, status.satellites)
+        is GpsStatus.Ready -> fmt.formatAccuracy(status.accuracyMeters)
+        GpsStatus.Paused -> stringResource(R.string.gps_ov_paused)
+        is GpsStatus.Unavailable ->
+            if (status.reason == GpsUnavailableReason.GPS_OFF) stringResource(R.string.gps_ov_off)
+            else stringResource(R.string.gps_ov_start)
+    }
+    val description = stringResource(R.string.gps_ov_description, text)
+    val shape = RoundedCornerShape(16.dp)
+    val base = modifier.semantics { contentDescription = description }
+    Surface(
+        modifier = if (tappable) base.heightIn(min = 48.dp) else base,
+        onClick = onClick,
+        enabled = tappable,
+        shape = shape,
+        color = Color(0xCC1B1B1F),
+        contentColor = Color.White,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LegendItem(isKnown = true, text = stringResource(R.string.legend_known))
-            LegendItem(isKnown = false, text = stringResource(R.string.legend_unknown))
+            Box(Modifier.size(10.dp).background(dot, androidx.compose.foundation.shape.CircleShape))
+            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 2)
+        }
+    }
+}
+
+/**
+ * Compact legend. At large font scales it shrinks to the two dots, with a content description, so
+ * it stays small on the map.
+ */
+@Composable
+private fun MapLegend(modifier: Modifier) {
+    val dotsOnly = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+    val full = stringResource(R.string.legend_known) + ", " + stringResource(R.string.legend_unknown)
+    Surface(
+        modifier.semantics { contentDescription = full },
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+        shape = MaterialTheme.shapes.small,
+    ) {
+        if (dotsOnly) {
+            Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DeviceDot(isKnown = true)
+                DeviceDot(isKnown = false)
+            }
+        } else {
+            Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                LegendItem(isKnown = true, text = stringResource(R.string.legend_known_short))
+                LegendItem(isKnown = false, text = stringResource(R.string.legend_unknown_short))
+            }
         }
     }
 }
@@ -350,7 +434,7 @@ private fun LegendItem(isKnown: Boolean, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         DeviceDot(isKnown = isKnown)
         Spacer(Modifier.width(6.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium)
+        Text(text, style = MaterialTheme.typography.bodySmall)
     }
 }
 

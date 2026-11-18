@@ -79,7 +79,6 @@ fun CaptureScreen(
     onToggleKnown: (Boolean) -> Unit,
     onEvent: (UiEvent) -> Unit,
     modifier: Modifier = Modifier,
-    onEnableGps: () -> Unit = {},
     selectedDeviceId: Int? = null,
     onSelectDevice: (Int?) -> Unit = {},
     mapPane: (@Composable (Modifier, Boolean) -> Unit)? = null,
@@ -119,7 +118,6 @@ fun CaptureScreen(
         }
         Column(Modifier.padding(padding)) {
             if (demoActive) DemoBanner()
-            GpsChip(state.gps, { if (state.gps == GpsStatus.Paused) onEvent(UiEvent.ResumeGps) else onEnableGps() }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             if (compact) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     mapPane?.invoke(Modifier.fillMaxWidth(), false)
@@ -562,47 +560,6 @@ fun PermissionReasonDialog(reasonRes: Int, onContinue: () -> Unit, onCancel: () 
             }
         },
     )
-}
-
-/** GPS state near the top. Tappable when GPS has not been started yet (asks for permission). */
-@Composable
-fun GpsChip(status: GpsStatus, onEnable: () -> Unit, modifier: Modifier = Modifier) {
-    val fmt = LocalUnitFormatter.current
-    val tappable = status == GpsStatus.Paused ||
-        (status is GpsStatus.Unavailable && status.reason != GpsUnavailableReason.GPS_OFF)
-    val text = when (status) {
-        is GpsStatus.Searching ->
-            if (status.satellites == null) stringResource(R.string.gps_searching)
-            else stringResource(
-                R.string.gps_searching_satellites,
-                pluralStringResource(R.plurals.gps_satellites, status.satellites, status.satellites),
-            )
-        is GpsStatus.Ready -> stringResource(R.string.gps_ready, fmt.formatAccuracy(status.accuracyMeters))
-        GpsStatus.Paused -> stringResource(R.string.gps_paused)
-        is GpsStatus.Unavailable -> when (status.reason) {
-            GpsUnavailableReason.GPS_OFF -> stringResource(R.string.gps_off)
-            else -> stringResource(R.string.gps_tap_to_start)
-        }
-    }
-    val ready = status is GpsStatus.Ready
-    val container = if (ready) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant
-    val content = if (ready) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    val shape = MaterialTheme.shapes.large
-    val body: @Composable () -> Unit = {
-        Text(
-            text,
-            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            style = MaterialTheme.typography.titleSmall,
-        )
-    }
-    if (tappable) {
-        androidx.compose.material3.Surface(
-            onClick = onEnable, modifier = modifier.heightIn(min = 48.dp), shape = shape,
-            color = container, contentColor = content,
-        ) { body() }
-    } else {
-        androidx.compose.material3.Surface(modifier, shape = shape, color = container, contentColor = content) { body() }
-    }
 }
 
 /** Persistent, impossible-to-miss marker while simulated data is in use (debug builds only). */

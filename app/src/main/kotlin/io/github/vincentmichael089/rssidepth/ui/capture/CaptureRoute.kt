@@ -103,7 +103,6 @@ fun CaptureRoute(
         },
         onEvent = viewModel::onEvent,
         modifier = modifier,
-        onEnableGps = { request(ACTION_GPS) },
         demoAvailable = demoHook.available,
         demoActive = demoActive,
         onDemoChange = { on ->
@@ -113,7 +112,11 @@ fun CaptureRoute(
         selectedDeviceId = selectedDevice,
         onSelectDevice = { selectedDevice = it },
         mapPane = if (showMap) { m, fill ->
-            MapPane(state, mapHandle, selectedDevice, { selectedDevice = it }, viewModel::onEvent, fill, m)
+            MapPane(
+                state, mapHandle, selectedDevice, { selectedDevice = it }, viewModel::onEvent,
+                onGpsClick = { if (state.gps == GpsStatus.Paused) viewModel.onEvent(UiEvent.ResumeGps) else request(ACTION_GPS) },
+                fillHeight = fill, modifier = m,
+            )
         } else null,
         mapSettings = if (showMap) {
             { MapSettings(state.offlineMode, mapHandle, { viewModel.onEvent(UiEvent.SetOfflineMode(it)) }) }
