@@ -44,7 +44,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import io.github.vincentmichael089.rssidepth.BuildConfig
 import io.github.vincentmichael089.rssidepth.R
 import io.github.vincentmichael089.rssidepth.domain.GeoPoint
 import io.github.vincentmichael089.rssidepth.ui.capture.DeviceDot
@@ -77,16 +76,24 @@ private sealed interface SaveStatus {
     data object TooLarge : SaveStatus
 }
 
-/** osmdroid configuration: private storage, bounded cache, app-id user agent, no personal data. */
+private var osmdroidConfigured = false
+
+/**
+ * osmdroid configuration: private storage, bounded cache and the policy-compliant user agent.
+ * Idempotent. Called from [io.github.vincentmichael089.rssidepth.RssiDepthApp] before any MapView
+ * exists; the tile downloader of the view and the one used by "Save this area" both read this value.
+ */
 internal fun configureOsmdroid(context: Context) {
+    if (osmdroidConfigured) return
     val config = Configuration.getInstance()
     config.load(context, context.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
-    config.userAgentValue = BuildConfig.APPLICATION_ID
+    config.userAgentValue = TileUserAgent.current
     val base = File(context.filesDir, "osmdroid")
     config.osmdroidBasePath = base
     config.osmdroidTileCache = File(base, "tiles")
     config.tileFileSystemCacheMaxBytes = 50L * 1024 * 1024
     config.tileFileSystemCacheTrimBytes = 40L * 1024 * 1024
+    osmdroidConfigured = true
 }
 
 /**
