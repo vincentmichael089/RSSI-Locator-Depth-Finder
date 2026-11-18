@@ -76,8 +76,10 @@ class AndroidBluetoothScanner(
                         ) ?: return
                         val rssi = intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, Short.MIN_VALUE)
                         if (rssi == Short.MIN_VALUE) return
-                        val known = device.bondState == BluetoothDevice.BOND_BONDED || device.address in bonded
-                        trySend(ScannedDevice(device.address, rssi.toInt(), known))
+                        // Known-ness comes only from the opt-in bonded list: reading the bond state needs
+                        // BLUETOOTH_CONNECT on Android 12+ and throws SecurityException without it.
+                        val address = device.address ?: return
+                        trySend(ScannedDevice(address, rssi.toInt(), address in bonded))
                     }
                     BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> runCatching { adapter.startDiscovery() }
                 }

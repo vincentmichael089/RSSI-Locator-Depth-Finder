@@ -61,4 +61,18 @@ class ManifestTest {
             .map { it.name }.toList()
         assertThat(offenders).isEmpty()
     }
+
+    /**
+     * BLUETOOTH_CONNECT is opt-in only. Calls that need it (bond state, name, bonded list) may only
+     * live in AndroidPairedDevices, which checks the permission first. Regression: reading
+     * device.bondState in the scanner crashed the app on Android 16 on the first Classic result.
+     */
+    @Test
+    fun connectPermissionApisOnlyInPairedDevices() {
+        val offenders = File("src/main").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.name != "AndroidPairedDevices.kt" }
+            .filter { Regex("""\.(bondState|getBondState\(|bondedDevices|name\b|alias\b)""").containsMatchIn(it.readText()) }
+            .map { it.name }.toList()
+        assertThat(offenders).isEmpty()
+    }
 }
