@@ -79,7 +79,9 @@ fun CaptureScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.screen_title)) },
+                title = {
+                    Text(stringResource(R.string.screen_title), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                },
                 actions = {
                     TextButton(
                         onClick = { showGuide = true },
