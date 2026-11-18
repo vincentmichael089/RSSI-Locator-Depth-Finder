@@ -10,7 +10,6 @@
     <string name="point_title">Point %1$d</string>
     <string name="point_status_empty">Not recorded yet</string>
     <string name="point_status_waiting_gps">Signal readings done. Waiting for a GPS position.</string>
-    <string name="point_status_captured">Recorded, GPS %1$s, %2$d devices</string>
     <string name="point_record">Record point %1$d</string>
     <string name="point_redo">Redo point %1$d</string>
     <string name="point_reference_level">Reference level</string>
@@ -28,13 +27,11 @@
     <string name="result_unknown">unknown</string>
     <string name="result_depth">depth %1$s</string>
     <string name="result_position">Position: %1$s</string>
-    <string name="result_missing">Lost at point %1$s. Redo the capture.</string>
     <string name="result_geometry">Cannot be calculated from these readings. Walk a wider triangle and record again.</string>
 
     <string name="legend_known">Known (paired) device</string>
     <string name="legend_unknown">Unknown device</string>
 
-    <string name="warning_device_lost">%1$d device(s) seen earlier are missing at a later point. Redo the capture.</string>
     <string name="warning_gps_poor">GPS is not accurate enough for this triangle. Walk a wider triangle or redo.</string>
     <string name="warning_session_old">More than 5 minutes since the first point. Bluetooth addresses may have changed. Start over.</string>
 
@@ -84,5 +81,17 @@
     <plurals name="point_status_scanning">
         <item quantity="one">Scanning\u2026 %1$d device found. Stand still.</item>
         <item quantity="other">Scanning\u2026 %1$d devices found. Stand still.</item>
+    </plurals>
+    <plurals name="point_status_captured">
+        <item quantity="one">Recorded, GPS %1$s, %2$d device</item>
+        <item quantity="other">Recorded, GPS %1$s, %2$d devices</item>
+    </plurals>
+    <plurals name="warning_device_lost">
+        <item quantity="one">%1$d device seen earlier is missing at a later point. Redo the capture.</item>
+        <item quantity="other">%1$d devices seen earlier are missing at a later point. Redo the capture.</item>
+    </plurals>
+    <plurals name="result_missing">
+        <item quantity="one">Lost at point %2$s. Redo the capture.</item>
+        <item quantity="other">Lost at points %2$s. Redo the capture.</item>
     </plurals>
 </resources>

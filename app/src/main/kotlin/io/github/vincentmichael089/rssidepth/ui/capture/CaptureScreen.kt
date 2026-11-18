@@ -156,7 +156,7 @@ private fun Banners(state: UiState, permissionDenied: Boolean) {
     if (permissionDenied) Banner(stringResource(R.string.permission_denied), isError = true)
     state.warnings.forEach { w ->
         val text = when (w) {
-            is Warning.DeviceLost -> stringResource(R.string.warning_device_lost, w.count)
+            is Warning.DeviceLost -> pluralStringResource(R.plurals.warning_device_lost, w.count, w.count)
             Warning.GpsPoor -> stringResource(R.string.warning_gps_poor)
             Warning.SessionTooOld -> stringResource(R.string.warning_session_old)
         }
@@ -193,8 +193,9 @@ private fun PointCard(
                         R.plurals.point_status_scanning, point.liveDeviceCount, point.liveDeviceCount,
                     )
                     PointStatus.WAITING_FOR_GPS -> stringResource(R.string.point_status_waiting_gps)
-                    PointStatus.CAPTURED -> stringResource(
-                        R.string.point_status_captured,
+                    PointStatus.CAPTURED -> pluralStringResource(
+                        R.plurals.point_status_captured,
+                        point.deviceCount,
                         fmt.formatAccuracy(point.accuracyMeters ?: 0.0),
                         point.deviceCount,
                     )
@@ -297,7 +298,7 @@ private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -
                         is DeviceOutcome.Unresolved -> Text(
                             when (val f = d.failure) {
                                 is DeviceFailure.MissingAtPoints ->
-                                    stringResource(R.string.result_missing, f.points.joinToString(", "))
+                                    pluralStringResource(R.plurals.result_missing, f.points.size, f.points.size, f.points.joinToString(", "))
                                 is DeviceFailure.Geometry -> stringResource(R.string.result_geometry)
                             },
                             style = MaterialTheme.typography.bodyMedium,
