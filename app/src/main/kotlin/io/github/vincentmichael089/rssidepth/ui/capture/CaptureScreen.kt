@@ -73,6 +73,7 @@ fun CaptureScreen(
     onSelectDevice: (Int?) -> Unit = {},
     mapPane: (@Composable (Modifier, Boolean) -> Unit)? = null,
     mapSettings: (@Composable () -> Unit)? = null,
+    pointsExpandedInitially: Boolean = false,
 ) {
     var showGuide by rememberSaveable { mutableStateOf(false) }
     Scaffold(
@@ -92,7 +93,10 @@ fun CaptureScreen(
         },
     ) { padding ->
         val controls: @Composable (Modifier) -> Unit = { m ->
-            Controls(state, permissionDenied, onCapture, onToggleKnown, onEvent, selectedDeviceId, onSelectDevice, mapSettings, m)
+            Controls(
+                state, permissionDenied, onCapture, onToggleKnown, onEvent, selectedDeviceId, onSelectDevice,
+                mapSettings, widthClass == WindowWidthSizeClass.Compact, pointsExpandedInitially, m,
+            )
         }
         Column(Modifier.padding(padding)) {
             GpsChip(state.gps, onEnableGps, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -112,6 +116,12 @@ fun CaptureScreen(
     if (showGuide) GuideDialog { showGuide = false }
 }
 
+/** On phones the three point cards collapse into one summary row once a result exists. */
+internal fun shouldCollapsePoints(compact: Boolean, hasResult: Boolean): Boolean = compact && hasResult
+
+/** The largest GPS accuracy (meters) among recorded points, or null when none is recorded. */
+internal fun worstAccuracy(points: List<PointState>): Double? = points.mapNotNull { it.accuracyMeters }.maxOrNull()
+
 @Composable
 private fun Controls(
     state: UiState,
@@ -122,13 +132,24 @@ private fun Controls(
     selectedDeviceId: Int?,
     onSelectDevice: (Int?) -> Unit,
     mapSettings: (@Composable () -> Unit)?,
+    compact: Boolean,
+    pointsExpandedInitially: Boolean,
     modifier: Modifier,
 ) {
+    val collapse = shouldCollapsePoints(compact, state.result != null)
+    var pointsExpanded by rememberSaveable { mutableStateOf(pointsExpandedInitially) }
     Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.instructions), style = MaterialTheme.typography.bodyLarge)
+        if (!collapse) Text(stringResource(R.string.instructions), style = MaterialTheme.typography.bodyLarge)
         Banners(state, permissionDenied)
-        state.points.forEachIndexed { i, point ->
-            PointCard(i, point, state.capturing, onCapture, onEvent)
+        // Collapsed: the result sits right under the map and the points are one expandable row.
+        if (collapse) state.result?.let { ResultCard(it, selectedDeviceId, onSelectDevice) }
+        if (collapse) {
+            PointsSummary(state, pointsExpanded) { pointsExpanded = !pointsExpanded }
+        }
+        if (!collapse || pointsExpanded) {
+            state.points.forEachIndexed { i, point ->
+                PointCard(i, point, state.capturing, onCapture, onEvent)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
@@ -141,9 +162,35 @@ private fun Controls(
                 modifier = Modifier.weight(1f).heightIn(min = CaptureButtonMinHeight),
             ) { Text(stringResource(R.string.action_reset)) }
         }
-        state.result?.let { ResultCard(it, selectedDeviceId, onSelectDevice) }
+        if (!collapse) state.result?.let { ResultCard(it, selectedDeviceId, onSelectDevice) }
         mapSettings?.invoke()
         KnownDevicesToggle(state.knownDevicesOptIn, onToggleKnown)
+    }
+}
+
+/** One row replacing the three point cards after "Show result" on phones; tap to expand. */
+@Composable
+private fun PointsSummary(state: UiState, expanded: Boolean, onToggle: () -> Unit) {
+    val fmt = LocalUnitFormatter.current
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = CaptureButtonMinHeight).padding(start = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                Text(stringResource(R.string.points_summary_title), style = MaterialTheme.typography.titleMedium)
+                worstAccuracy(state.points)?.let {
+                    Text(
+                        stringResource(R.string.points_summary_accuracy, fmt.formatAccuracy(it)),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+            TextButton(onClick = onToggle, modifier = Modifier.heightIn(min = CaptureButtonMinHeight)) {
+                Text(stringResource(if (expanded) R.string.points_hide else R.string.points_show))
+            }
+        }
     }
 }
 

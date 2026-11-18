@@ -95,4 +95,8 @@
         <item quantity="one">Lost at point %2$s. Redo the capture.</item>
         <item quantity="other">Lost at points %2$s. Redo the capture.</item>
     </plurals>
+    <string name="points_summary_title">All three points recorded</string>
+    <string name="points_summary_accuracy">Worst GPS accuracy %1$s</string>
+    <string name="points_show">Show points</string>
+    <string name="points_hide">Hide points</string>
 </resources>

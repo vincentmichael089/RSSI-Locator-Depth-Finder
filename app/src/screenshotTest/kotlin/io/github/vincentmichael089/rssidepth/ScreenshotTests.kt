@@ -129,7 +129,7 @@ private val fakeMap: @Composable (Modifier, Boolean) -> Unit = { modifier, fill 
 private val LocalPreviewState = androidx.compose.runtime.staticCompositionLocalOf { UiState() }
 
 @Composable
-private fun Host(state: UiState, dark: Boolean) {
+private fun Host(state: UiState, dark: Boolean, pointsExpanded: Boolean = false) {
     GemasTheme(darkTheme = dark) {
         androidx.compose.runtime.CompositionLocalProvider(LocalPreviewState provides state) {
         CaptureScreen(
@@ -140,6 +140,7 @@ private fun Host(state: UiState, dark: Boolean) {
             onToggleKnown = {},
             onEvent = {},
             selectedDeviceId = 1,
+            pointsExpandedInitially = pointsExpanded,
             mapPane = fakeMap,
             mapSettings = { MapSettings(state.offlineMode, androidx.compose.runtime.remember { MapHandle() }, {}) },
             modifier = Modifier.fillMaxSize(),
@@ -170,3 +171,10 @@ annotation class TallPhone
 
 @PreviewTest @TallPhone @Composable
 fun ResultTall() = Host(resultState.copy(offlineMode = true), dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+// ResultTall above shows the phone after "Show result" (points collapsed); this one expands them.
+@Preview(name = "tall phone expanded", device = "spec:width=360dp,height=1700dp,dpi=420")
+annotation class TallPhoneLight
+
+@PreviewTest @TallPhoneLight @Composable
+fun ResultExpandedTall() = Host(resultState, dark = false, pointsExpanded = true)
