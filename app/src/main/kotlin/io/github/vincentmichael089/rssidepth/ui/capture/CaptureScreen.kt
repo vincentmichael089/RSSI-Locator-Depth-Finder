@@ -28,6 +28,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -88,7 +89,7 @@ fun CaptureScreen(
     demoActive: Boolean = false,
     onDemoChange: (Boolean) -> Unit = {},
 ) {
-    var showGuide by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     val compact = widthClass == WindowWidthSizeClass.Compact || mapPane == null
     val action = primaryAction(state)
     Scaffold(
@@ -101,18 +102,19 @@ fun CaptureScreen(
                     Text(stringResource(R.string.screen_title), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 },
                 actions = {
-                    TextButton(
-                        onClick = { showGuide = true },
-                        modifier = Modifier.heightIn(min = CaptureButtonMinHeight),
-                    ) { Text(stringResource(R.string.action_guide)) }
+                    val description = stringResource(R.string.action_settings)
+                    IconButton(
+                        onClick = { showSettings = true },
+                        modifier = Modifier.size(48.dp).semantics { contentDescription = description },
+                    ) { SettingsGearIcon(MaterialTheme.colorScheme.onSurface) }
                 },
             )
         },
     ) { padding ->
         val controls: @Composable (Modifier) -> Unit = { m ->
             Controls(
-                state, permissionDenied, onCapture, onToggleKnown, onEvent, selectedDeviceId, onSelectDevice,
-                mapSettings, widthClass == WindowWidthSizeClass.Compact, pointsExpandedInitially, m,
+                state, permissionDenied, onCapture, onEvent, selectedDeviceId, onSelectDevice,
+                widthClass == WindowWidthSizeClass.Compact, pointsExpandedInitially, m,
             )
         }
         Column(Modifier.padding(padding)) {
@@ -135,7 +137,17 @@ fun CaptureScreen(
             }
         }
     }
-    if (showGuide) GuideDialog(demoAvailable, demoActive, onDemoChange) { showGuide = false }
+    if (showSettings) {
+        SettingsSheet(
+            knownDevices = state.knownDevicesOptIn,
+            onToggleKnown = onToggleKnown,
+            demoAvailable = demoAvailable,
+            demoActive = demoActive,
+            onDemoChange = onDemoChange,
+            mapSettings = mapSettings,
+            onDismiss = { showSettings = false },
+        )
+    }
 }
 
 /** On phones the three point cards collapse into one summary row once a result exists. */
@@ -149,11 +161,9 @@ private fun Controls(
     state: UiState,
     permissionDenied: Boolean,
     onCapture: (Int) -> Unit,
-    onToggleKnown: (Boolean) -> Unit,
     onEvent: (UiEvent) -> Unit,
     selectedDeviceId: Int?,
     onSelectDevice: (Int?) -> Unit,
-    mapSettings: (@Composable () -> Unit)?,
     compact: Boolean,
     pointsExpandedInitially: Boolean,
     modifier: Modifier,
@@ -175,8 +185,6 @@ private fun Controls(
             modifier = Modifier.fillMaxWidth().heightIn(min = CaptureButtonMinHeight),
         ) { Text(stringResource(R.string.action_reset)) }
         if (!collapse) state.result?.let { ResultCard(it, selectedDeviceId, onSelectDevice) }
-        mapSettings?.invoke()
-        KnownDevicesToggle(state.knownDevicesOptIn, onToggleKnown)
     }
 }
 
@@ -389,7 +397,7 @@ private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -
                         Modifier.weight(1f),
                         style = MaterialTheme.typography.bodyLarge,
                     )
-                    Text(stringResource(if (failuresExpanded) R.string.points_hide else R.string.points_show_more))
+                    Text(stringResource(if (failuresExpanded) R.string.action_hide else R.string.action_show))
                 }
                 if (failuresExpanded) {
                     groupFailures(unresolved).forEach { g ->
@@ -435,40 +443,105 @@ private fun KnownDevicesToggle(enabled: Boolean, onToggle: (Boolean) -> Unit) {
     }
 }
 
+/** Gear glyph drawn with the canvas, so no icon library is needed. */
 @Composable
-private fun GuideDialog(
+fun SettingsGearIcon(color: androidx.compose.ui.graphics.Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+        val c = center
+        val outer = size.minDimension * 0.34f
+        val stroke = 2.dp.toPx()
+        drawCircle(color, radius = outer, style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke))
+        drawCircle(color, radius = outer * 0.38f)
+        for (i in 0 until 8) {
+            val angle = Math.toRadians(i * 45.0)
+            val dx = Math.cos(angle).toFloat()
+            val dy = Math.sin(angle).toFloat()
+            drawLine(
+                color,
+                androidx.compose.ui.geometry.Offset(c.x + dx * outer, c.y + dy * outer),
+                androidx.compose.ui.geometry.Offset(c.x + dx * (outer + size.minDimension * 0.14f), c.y + dy * (outer + size.minDimension * 0.14f)),
+                strokeWidth = stroke * 1.6f,
+            )
+        }
+    }
+}
+
+/**
+ * Settings in a modal bottom sheet (it is centred and width-limited on wide screens). Holds the
+ * guide, offline mode with "Save this area", the known-devices opt-in and, in debug builds, demo mode.
+ * Units and calibration will get their own sections here later.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsSheet(
+    knownDevices: Boolean,
+    onToggleKnown: (Boolean) -> Unit,
     demoAvailable: Boolean,
     demoActive: Boolean,
     onDemoChange: (Boolean) -> Unit,
+    mapSettings: (@Composable () -> Unit)?,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.guide_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        SettingsContent(knownDevices, onToggleKnown, demoAvailable, demoActive, onDemoChange, mapSettings)
+    }
+}
+
+@Composable
+fun SettingsContent(
+    knownDevices: Boolean,
+    onToggleKnown: (Boolean) -> Unit,
+    demoAvailable: Boolean,
+    demoActive: Boolean,
+    onDemoChange: (Boolean) -> Unit,
+    mapSettings: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
+    guideExpandedInitially: Boolean = false,
+) {
+    var guideExpanded by rememberSaveable { mutableStateOf(guideExpandedInitially) }
+    Column(
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.action_settings), style = MaterialTheme.typography.headlineSmall)
+        GuideSection(guideExpanded) { guideExpanded = !guideExpanded }
+        mapSettings?.invoke()
+        KnownDevicesToggle(knownDevices, onToggleKnown)
+        if (demoAvailable) {
+            // Debug builds only: the hook reports available = false in release.
+            Row(Modifier.fillMaxWidth().heightIn(min = CaptureButtonMinHeight), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.demo_toggle_title), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.demo_toggle_note), style = MaterialTheme.typography.bodyMedium)
+                }
+                Switch(checked = demoActive, onCheckedChange = onDemoChange)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideSection(expanded: Boolean, onToggle: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onToggle).heightIn(min = CaptureButtonMinHeight),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.guide_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(if (expanded) R.string.action_hide else R.string.action_show))
+            }
+            if (expanded) {
                 Text(stringResource(R.string.guide_1))
                 Text(stringResource(R.string.guide_2))
                 Text(stringResource(R.string.guide_3), fontWeight = FontWeight.Bold)
-                Text(stringResource(R.string.guide_4))
-                if (demoAvailable) {
-                    // Debug builds only: the hook reports available = false in release.
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.demo_toggle_title), fontWeight = FontWeight.Bold)
-                            Text(stringResource(R.string.demo_toggle_note), style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(checked = demoActive, onCheckedChange = onDemoChange)
-                    }
-                }
+                Text(stringResource(R.string.guide_4), Modifier.padding(bottom = 12.dp))
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = CaptureButtonMinHeight)) {
-                Text(stringResource(R.string.action_close))
-            }
-        },
-    )
+        }
+    }
 }
 
 /** One-line reason shown before the system permission prompt. */

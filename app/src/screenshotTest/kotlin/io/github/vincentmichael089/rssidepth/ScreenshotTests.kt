@@ -20,6 +20,7 @@ import io.github.vincentmichael089.rssidepth.domain.LocalPoint
 import io.github.vincentmichael089.rssidepth.domain.TetrahedronError
 import androidx.compose.foundation.layout.padding
 import io.github.vincentmichael089.rssidepth.ui.capture.CaptureScreen
+import io.github.vincentmichael089.rssidepth.ui.capture.SettingsContent
 import io.github.vincentmichael089.rssidepth.ui.map.MapHandle
 import io.github.vincentmichael089.rssidepth.ui.map.MapPaneLayout
 import io.github.vincentmichael089.rssidepth.ui.map.MapSettings
@@ -291,3 +292,31 @@ annotation class VeryTallPhone
 
 @PreviewTest @VeryTallPhone @Composable
 fun ManyDevicesTall() = Host(manyDevicesState, dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+// The Settings sheet content (the real ModalBottomSheet opens a window that layoutlib cannot draw).
+@Preview(name = "settings small phone", device = "spec:width=360dp,height=900dp,dpi=420")
+@Preview(name = "settings landscape", device = "spec:width=891dp,height=700dp,dpi=420")
+@Preview(name = "settings font scale 2", device = "spec:width=360dp,height=1700dp,dpi=420", fontScale = 2.0f)
+annotation class SettingsDevices
+
+@Composable
+private fun SettingsHost(dark: Boolean, offline: Boolean = false, guideOpen: Boolean = false) {
+    GemasTheme(darkTheme = dark) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+            SettingsContent(
+                knownDevices = true, onToggleKnown = {}, demoAvailable = true, demoActive = false, onDemoChange = {},
+                mapSettings = { MapSettings(offline, androidx.compose.runtime.remember { MapHandle() }, {}) },
+                guideExpandedInitially = guideOpen,
+            )
+        }
+    }
+}
+
+@PreviewTest @SettingsDevices @Composable
+fun SettingsSheet() = SettingsHost(dark = false, guideOpen = true)
+
+@Preview(name = "settings small phone dark", device = "spec:width=360dp,height=900dp,dpi=420", uiMode = 0x21)
+annotation class SettingsDark
+
+@PreviewTest @SettingsDark @Composable
+fun SettingsSheetDark() = SettingsHost(dark = true, offline = true)

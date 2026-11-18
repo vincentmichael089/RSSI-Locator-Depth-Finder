@@ -72,7 +72,10 @@ import java.io.File
 import org.osmdroid.util.GeoPoint as OsmGeoPoint
 
 private val MapButtonSize = 56.dp
-private val MapHeightCompact = 320.dp
+/** On phones the map takes about 60% of the screen height (settings moved off the main screen). */
+@Composable
+private fun compactMapHeight(): androidx.compose.ui.unit.Dp =
+    (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.6f).dp.coerceIn(320.dp, 560.dp)
 
 /** Smallest map that still fits north arrow, three right-hand buttons and the scale bar without touching. */
 private val MapHeightMin = 300.dp
@@ -303,7 +306,7 @@ fun MapPaneLayout(
     val fmt = LocalUnitFormatter.current
     Column(modifier) {
         Box(
-            (if (fillHeight) Modifier.weight(1f).fillMaxWidth().heightIn(min = MapHeightMin) else Modifier.fillMaxWidth().height(MapHeightCompact))
+            (if (fillHeight) Modifier.weight(1f).fillMaxWidth().heightIn(min = MapHeightMin) else Modifier.fillMaxWidth().height(compactMapHeight()))
                 .clipToBounds(),
         ) {
             mapContent()

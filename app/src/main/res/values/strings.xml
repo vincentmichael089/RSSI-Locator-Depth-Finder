@@ -3,6 +3,7 @@
     <string name="screen_title">Find a device in 3D</string>
 
     <string name="action_guide">How to use</string>
+    <string name="action_settings">Settings</string>
     <string name="action_close">Close</string>
     <string name="action_continue">Continue</string>
     <string name="action_cancel">Cancel</string>
@@ -102,7 +103,8 @@
     <string name="my_location">My location</string>
     <string name="my_location_none">No GPS position yet</string>
     <string name="gps_paused">GPS paused, tap to resume</string>
-    <string name="points_show_more">Show</string>
+    <string name="action_show">Show</string>
+    <string name="action_hide">Hide</string>
     <string name="result_group_known">(%1$d known)</string>
     <plurals name="result_unlocated">
         <item quantity="one">%1$d device could not be located</item>
