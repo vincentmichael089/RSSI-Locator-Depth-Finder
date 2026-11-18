@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.aftermath.gemas"
+    namespace = "io.github.vincentmichael089.rssidepth"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.aftermath.gemas"
+        applicationId = "io.github.vincentmichael089.rssidepth"
         minSdk = 23
         targetSdk = 35
         versionCode = 1

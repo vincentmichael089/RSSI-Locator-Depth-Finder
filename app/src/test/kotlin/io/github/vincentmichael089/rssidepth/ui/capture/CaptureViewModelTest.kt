@@ -1,0 +1,441 @@
+package io.github.vincentmichael089.rssidepth.ui.capture
+
+import app.cash.turbine.test
+import io.github.vincentmichael089.rssidepth.domain.DeviceFailure
+import io.github.vincentmichael089.rssidepth.domain.GeoPoint
+import io.github.vincentmichael089.rssidepth.domain.GpsFix
+import io.github.vincentmichael089.rssidepth.domain.LocalPoint
+import io.github.vincentmichael089.rssidepth.domain.LocalProjection
+import io.github.vincentmichael089.rssidepth.domain.RssiDistanceModel
+import io.github.vincentmichael089.rssidepth.fakes.FakeBluetoothScanner
+import io.github.vincentmichael089.rssidepth.fakes.FakeCompass
+import io.github.vincentmichael089.rssidepth.fakes.FakeLocationSource
+import io.github.vincentmichael089.rssidepth.fakes.FakePairedDevices
+import io.github.vincentmichael089.rssidepth.platform.ScannedDevice
+import io.github.vincentmichael089.rssidepth.platform.SourceUnavailable
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import kotlin.math.sqrt
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CaptureViewModelTest {
+    private val model = RssiDistanceModel(-59.0, 2.0)
+    private val origin = GeoPoint(-6.2, 106.8)
+    private val projection = LocalProjection(origin)
+    private val spots = listOf(LocalPoint(0.0, 0.0), LocalPoint(10.0, 0.0), LocalPoint(3.0, 8.0))
+
+    private lateinit var scanner: FakeBluetoothScanner
+    private lateinit var location: FakeLocationSource
+    private lateinit var paired: FakePairedDevices
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(StandardTestDispatcher())
+        scanner = FakeBluetoothScanner()
+        location = FakeLocationSource()
+        paired = FakePairedDevices(setOf("known"))
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun TestScope.vm(config: CaptureConfig = CaptureConfig()) =
+        CaptureViewModel(scanner, location, FakeCompass(90f), paired, config) { testScheduler.currentTime }
+
+    private fun slant(spot: LocalPoint, x: Double, y: Double, depth: Double) =
+        sqrt((spot.east - x) * (spot.east - x) + (spot.north - y) * (spot.north - y) + depth * depth)
+
+    /** Runs one full capture at [index] where each device is at (x, y, depth) in the local frame. */
+    private suspend fun TestScope.captureAt(
+        vm: CaptureViewModel,
+        index: Int,
+        devices: Map<String, Triple<Double, Double, Double>>,
+        accuracy: Double = 1.0,
+        known: Set<String> = emptySet(),
+    ) {
+        vm.onEvent(UiEvent.StartCapture(index))
+        runCurrent()
+        val geo = projection.toGeo(spots[index])
+        repeat(3) { location.fixes.emit(GpsFix(geo, accuracy)) }
+        devices.forEach { (key, p) ->
+            val rssi = model.rssiAt(slant(spots[index], p.first, p.second, p.third))!!
+            repeat(3) { scanner.devices.emit(ScannedDevice(key, Math.round(rssi).toInt(), key in known)) }
+        }
+        advanceTimeBy(10_100)
+        runCurrent()
+    }
+
+    @Test
+    fun captureShowsProgressThenCapturedWithAccuracyAndDeviceCount() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.CAPTURING)
+        location.fixes.emit(GpsFix(origin, 3.0))
+        scanner.devices.emit(ScannedDevice("a", -60, false))
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertThat(vm.state.value.points[0].progress).isWithin(0.05f).of(0.5f)
+        advanceTimeBy(5_200)
+        runCurrent()
+        val p = vm.state.value.points[0]
+        assertThat(p.status).isEqualTo(PointStatus.CAPTURED)
+        assertThat(p.accuracyMeters).isWithin(1e-6).of(3.0)
+        assertThat(p.deviceCount).isEqualTo(1)
+        assertThat(p.progress).isEqualTo(1f)
+    }
+
+    @Test
+    fun scanningStopsAfterAboutFiveSecondsAndGpsKeepsRunningUntilTheResult() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        assertThat(scanner.activeScans).isEqualTo(1)
+        assertThat(location.activeCollectors).isEqualTo(1)
+        advanceTimeBy(5_100)
+        assertThat(scanner.activeScans).isEqualTo(0)
+        assertThat(location.activeCollectors).isEqualTo(1) // warm GPS stays on
+    }
+
+    @Test
+    fun gpsStopsAfterTheResultIsComputed() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        for (i in 0..2) captureAt(vm, i, d)
+        assertThat(location.activeCollectors).isEqualTo(1)
+        vm.onEvent(UiEvent.Compute)
+        runCurrent()
+        assertThat(location.activeCollectors).isEqualTo(0)
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED))
+        // Starting over lets the screen wake the GPS again.
+        vm.onEvent(UiEvent.Reset)
+        runCurrent()
+        assertThat(location.activeCollectors).isEqualTo(1)
+    }
+
+    @Test
+    fun fullSessionRecoversKnownDeviceAndFlagsKnown() = runTest {
+        val vm = vm()
+        val devices = mapOf("known" to Triple(4.0, 3.0, 5.0), "other" to Triple(8.0, 2.0, 1.0))
+        vm.onEvent(UiEvent.SetKnownDevicesOptIn(true))
+        for (i in 0..2) captureAt(vm, i, devices, known = setOf("known"))
+        assertThat(vm.state.value.allCaptured).isTrue()
+        vm.onEvent(UiEvent.Compute)
+        val result = vm.state.value.result!!
+        val located = result.devices.filterIsInstance<DeviceOutcome.Located>()
+        assertThat(located).hasSize(2)
+        val knownOutcome = located.first { it.isKnown }
+        // RSSI is rounded to whole dBm, so allow a small error.
+        assertThat(knownOutcome.depthMeters).isWithin(1.0).of(5.0)
+        assertThat(located.count { it.isKnown }).isEqualTo(1)
+        assertThat(result.pointPositions).hasSize(3)
+        assertThat(paired.optedIn).isTrue()
+    }
+
+    @Test
+    fun deviceLostBetweenPointsRaisesWarning() = runTest {
+        val vm = vm()
+        captureAt(vm, 0, mapOf("a" to Triple(4.0, 3.0, 5.0), "b" to Triple(8.0, 2.0, 1.0)))
+        captureAt(vm, 1, mapOf("a" to Triple(4.0, 3.0, 5.0)))
+        assertThat(vm.state.value.warnings).contains(Warning.DeviceLost(1))
+    }
+
+    @Test
+    fun lostDeviceIsUnresolvedNotGuessed() = runTest {
+        val vm = vm()
+        captureAt(vm, 0, mapOf("a" to Triple(4.0, 3.0, 5.0), "b" to Triple(8.0, 2.0, 1.0)))
+        captureAt(vm, 1, mapOf("a" to Triple(4.0, 3.0, 5.0)))
+        captureAt(vm, 2, mapOf("a" to Triple(4.0, 3.0, 5.0), "b" to Triple(8.0, 2.0, 1.0)))
+        vm.onEvent(UiEvent.Compute)
+        val unresolved = vm.state.value.result!!.devices.filterIsInstance<DeviceOutcome.Unresolved>().single()
+        assertThat(unresolved.failure).isEqualTo(DeviceFailure.MissingAtPoints(listOf(2)))
+    }
+
+    @Test
+    fun poorGpsRelativeToTriangleRaisesWarningAtCompute() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        captureAt(vm, 0, d, accuracy = 8.0)
+        captureAt(vm, 1, d, accuracy = 8.0)
+        captureAt(vm, 2, d, accuracy = 8.0)
+        vm.onEvent(UiEvent.Compute)
+        assertThat(vm.state.value.warnings).contains(Warning.GpsPoor)
+    }
+
+    @Test
+    fun sessionOlderThanFiveMinutesRaisesWarning() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        captureAt(vm, 0, d)
+        assertThat(vm.state.value.warnings).doesNotContain(Warning.SessionTooOld)
+        advanceTimeBy(5 * 60_000L)
+        captureAt(vm, 1, d)
+        assertThat(vm.state.value.warnings).contains(Warning.SessionTooOld)
+    }
+
+    @Test
+    fun redoClearsPointAndResultButKeepsHeightOffset() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        vm.onEvent(UiEvent.SetHeightOffset(1, 1.5))
+        for (i in 0..2) captureAt(vm, i, d)
+        vm.onEvent(UiEvent.Compute)
+        assertThat(vm.state.value.result).isNotNull()
+        vm.onEvent(UiEvent.RedoPoint(1))
+        val s = vm.state.value
+        assertThat(s.result).isNull()
+        assertThat(s.points[1].status).isEqualTo(PointStatus.EMPTY)
+        assertThat(s.points[1].heightOffsetMeters).isEqualTo(1.5)
+        assertThat(s.points[0].status).isEqualTo(PointStatus.CAPTURED)
+    }
+
+    @Test
+    fun changingHeightOffsetInvalidatesResult() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        for (i in 0..2) captureAt(vm, i, d)
+        vm.onEvent(UiEvent.Compute)
+        vm.onEvent(UiEvent.SetHeightOffset(2, 0.5))
+        assertThat(vm.state.value.result).isNull()
+        assertThat(vm.state.value.points[2].heightOffsetMeters).isEqualTo(0.5)
+    }
+
+    @Test
+    fun nonFiniteHeightOffsetIsIgnored() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.SetHeightOffset(1, Double.NaN))
+        assertThat(vm.state.value.points[1].heightOffsetMeters).isEqualTo(0.0)
+    }
+
+    @Test
+    fun resetClearsEverythingButKeepsOptIn() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.SetKnownDevicesOptIn(true))
+        captureAt(vm, 0, mapOf("a" to Triple(4.0, 3.0, 5.0)))
+        vm.onEvent(UiEvent.Reset)
+        val s = vm.state.value
+        assertThat(s.points.all { it.status == PointStatus.EMPTY }).isTrue()
+        assertThat(s.knownDevicesOptIn).isTrue()
+        assertThat(s.warnings).isEmpty()
+    }
+
+    @Test
+    fun computeBeforeAllPointsAreCapturedIsAProblem() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.Compute)
+        assertThat(vm.state.value.problem).isEqualTo(Problem.NotAllCaptured)
+        assertThat(vm.state.value.result).isNull()
+    }
+
+    @Test
+    fun missingPermissionBecomesProblemAndPointStaysEmpty() = runTest {
+        scanner.failure = SourceUnavailable.PermissionMissing("android.permission.BLUETOOTH_SCAN")
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        advanceTimeBy(100)
+        runCurrent()
+        val s = vm.state.value
+        assertThat(s.problem).isEqualTo(Problem.PermissionMissing("android.permission.BLUETOOTH_SCAN"))
+        assertThat(s.points[0].status).isEqualTo(PointStatus.EMPTY)
+        vm.onEvent(UiEvent.DismissProblem)
+        assertThat(vm.state.value.problem).isNull()
+    }
+
+    @Test
+    fun warmGpsMakesCaptureCompleteWithoutWaiting() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.SetLocationActive(true))
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Searching(null))
+        location.fixes.emit(GpsFix(origin, 4.0))
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Ready(4.0))
+        // GPS keeps delivering fixes during the window, as a real receiver does.
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        advanceTimeBy(1_000)
+        location.fixes.emit(GpsFix(origin, 3.0))
+        scanner.devices.emit(ScannedDevice("a", -60, false))
+        advanceTimeBy(9_200)
+        runCurrent()
+        val p = vm.state.value.points[0]
+        assertThat(p.status).isEqualTo(PointStatus.CAPTURED)
+        assertThat(p.accuracyMeters).isWithin(1e-6).of(3.0)
+        assertThat(vm.state.value.problem).isNull()
+    }
+
+    @Test
+    fun noFixInWindowThenFixArrivesCompletesThePoint() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        scanner.devices.emit(ScannedDevice("a", -60, false))
+        advanceTimeBy(10_100)
+        runCurrent()
+        // RSSI is finished and kept; the point is waiting, not failed.
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.WAITING_FOR_GPS)
+        assertThat(vm.state.value.problem).isNull()
+        assertThat(vm.state.value.capturing).isTrue()
+        advanceTimeBy(20_000)
+        location.fixes.emit(GpsFix(origin, 6.0))
+        runCurrent()
+        val p = vm.state.value.points[0]
+        assertThat(p.status).isEqualTo(PointStatus.CAPTURED)
+        assertThat(p.accuracyMeters).isWithin(1e-6).of(6.0)
+        assertThat(p.deviceCount).isEqualTo(1)
+    }
+
+    @Test
+    fun poorFixWhileWaitingIsNotAccepted() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        advanceTimeBy(10_100)
+        runCurrent()
+        location.fixes.emit(GpsFix(origin, 200.0))
+        runCurrent()
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.WAITING_FOR_GPS)
+        location.fixes.emit(GpsFix(origin, 10.0))
+        runCurrent()
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.CAPTURED)
+    }
+
+    @Test
+    fun noFixWithinSixtySecondsIsAClearTimeout() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        advanceTimeBy(10_100)
+        runCurrent()
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.WAITING_FOR_GPS)
+        advanceTimeBy(60_100)
+        runCurrent()
+        assertThat(vm.state.value.problem).isEqualTo(Problem.GpsTimeout)
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.EMPTY)
+        assertThat(vm.state.value.capturing).isFalse()
+    }
+
+    @Test
+    fun redoWhileWaitingForGpsCancelsTheWait() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        advanceTimeBy(10_100)
+        runCurrent()
+        vm.onEvent(UiEvent.RedoPoint(0))
+        runCurrent()
+        location.fixes.emit(GpsFix(origin, 3.0))
+        runCurrent()
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.EMPTY)
+    }
+
+    @Test
+    fun gpsStatusShowsSatellitesThenReadyThenSearchingWhenStale() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.SetLocationActive(true))
+        runCurrent()
+        location.satellites.emit(7)
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Searching(7))
+        location.fixes.emit(GpsFix(origin, 5.0))
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Ready(5.0))
+        advanceTimeBy(15_100)
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Searching(7))
+    }
+
+    @Test
+    fun gpsStopsWhenTheScreenIsNoLongerVisible() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.SetLocationActive(true))
+        runCurrent()
+        assertThat(location.activeCollectors).isEqualTo(1)
+        vm.onEvent(UiEvent.SetLocationActive(false))
+        runCurrent()
+        assertThat(location.activeCollectors).isEqualTo(0)
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED))
+    }
+
+    @Test
+    fun gpsFailuresBecomeUnavailableReasons() = runTest {
+        location.failure = SourceUnavailable.PermissionMissing("p")
+        val vm = vm()
+        vm.onEvent(UiEvent.SetLocationActive(true))
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Unavailable(GpsUnavailableReason.PERMISSION_MISSING))
+        location.failure = SourceUnavailable.Disabled("GPS")
+        vm.onEvent(UiEvent.SetLocationActive(false))
+        vm.onEvent(UiEvent.SetLocationActive(true))
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Unavailable(GpsUnavailableReason.GPS_OFF))
+    }
+
+    @Test
+    fun liveDeviceCountGrowsWhileRecordingAndIsIndependentOfGps() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        assertThat(vm.state.value.points[0].liveDeviceCount).isEqualTo(0)
+        scanner.devices.emit(ScannedDevice("a", -60, false))
+        scanner.devices.emit(ScannedDevice("a", -61, false))
+        scanner.devices.emit(ScannedDevice("b", -70, false))
+        runCurrent()
+        assertThat(vm.state.value.points[0].liveDeviceCount).isEqualTo(2)
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Searching(null)) // no GPS fix yet
+    }
+
+    @Test
+    fun secondStartWhileCapturingIsIgnored() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        vm.onEvent(UiEvent.StartCapture(1))
+        runCurrent()
+        assertThat(vm.state.value.points[1].status).isEqualTo(PointStatus.EMPTY)
+    }
+
+    @Test
+    fun compassHeadingIsPublishedOnlyWhileActive() = runTest {
+        val vm = vm()
+        vm.state.test {
+            assertThat(awaitItem().headingDegrees).isNull()
+            vm.onEvent(UiEvent.SetCompassActive(true))
+            runCurrent()
+            assertThat(awaitItem().headingDegrees).isEqualTo(90f)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun invalidCalibrationIsIgnoredValidOneApplies() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.SetCalibration(-59.0, 0.0))
+        assertThat(vm.state.value.calibration.pathLossExponent).isEqualTo(2.0)
+        vm.onEvent(UiEvent.SetCalibration(-55.0, 2.8))
+        assertThat(vm.state.value.calibration).isEqualTo(RssiDistanceModel(-55.0, 2.8))
+    }
+
+    @Test
+    fun offlineModeIsStoredAndSurvivesReset() = runTest {
+        val vm = vm()
+        assertThat(vm.state.value.offlineMode).isFalse()
+        vm.onEvent(UiEvent.SetOfflineMode(true))
+        assertThat(vm.state.value.offlineMode).isTrue()
+        vm.onEvent(UiEvent.Reset)
+        assertThat(vm.state.value.offlineMode).isTrue()
+    }
+}

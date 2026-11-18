@@ -1,0 +1,145 @@
+package io.github.vincentmichael089.rssidepth
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.android.tools.screenshot.PreviewTest
+import io.github.vincentmichael089.rssidepth.domain.DeviceFailure
+import io.github.vincentmichael089.rssidepth.domain.GeoPoint
+import io.github.vincentmichael089.rssidepth.domain.LocalPoint
+import io.github.vincentmichael089.rssidepth.domain.TetrahedronError
+import io.github.vincentmichael089.rssidepth.ui.capture.CaptureScreen
+import io.github.vincentmichael089.rssidepth.ui.capture.GpsStatus
+import io.github.vincentmichael089.rssidepth.ui.capture.GpsUnavailableReason
+import io.github.vincentmichael089.rssidepth.ui.capture.DeviceOutcome
+import io.github.vincentmichael089.rssidepth.ui.capture.PointState
+import io.github.vincentmichael089.rssidepth.ui.capture.PointStatus
+import io.github.vincentmichael089.rssidepth.ui.capture.ResultState
+import io.github.vincentmichael089.rssidepth.ui.capture.UiState
+import io.github.vincentmichael089.rssidepth.ui.capture.Warning
+import io.github.vincentmichael089.rssidepth.ui.theme.GemasTheme
+
+// ---- Device and theme matrix -------------------------------------------------------------
+
+@Preview(name = "small phone", group = "light", device = "spec:width=360dp,height=640dp,dpi=420")
+@Preview(name = "large phone", group = "light", device = "spec:width=411dp,height=891dp,dpi=420")
+@Preview(name = "landscape", group = "light", device = "spec:width=891dp,height=411dp,dpi=420")
+@Preview(name = "foldable", group = "light", device = "spec:width=673dp,height=841dp,dpi=420")
+@Preview(name = "tablet", group = "light", device = "spec:width=1280dp,height=800dp,dpi=240")
+@Preview(name = "font 2.0", group = "light", device = "spec:width=360dp,height=640dp,dpi=420", fontScale = 2.0f)
+annotation class LightDevices
+
+@Preview(name = "small phone dark", group = "dark", device = "spec:width=360dp,height=640dp,dpi=420", uiMode = 0x21)
+@Preview(name = "large phone dark", group = "dark", device = "spec:width=411dp,height=891dp,dpi=420", uiMode = 0x21)
+@Preview(name = "landscape dark", group = "dark", device = "spec:width=891dp,height=411dp,dpi=420", uiMode = 0x21)
+@Preview(name = "foldable dark", group = "dark", device = "spec:width=673dp,height=841dp,dpi=420", uiMode = 0x21)
+@Preview(name = "tablet dark", group = "dark", device = "spec:width=1280dp,height=800dp,dpi=240", uiMode = 0x21)
+@Preview(name = "font 2.0 dark", group = "dark", device = "spec:width=360dp,height=640dp,dpi=420", fontScale = 2.0f, uiMode = 0x21)
+annotation class DarkDevices
+
+@Preview(name = "small phone", device = "spec:width=360dp,height=640dp,dpi=420")
+@Preview(name = "small phone dark", device = "spec:width=360dp,height=640dp,dpi=420", uiMode = 0x21)
+annotation class SmallPhoneBothThemes
+
+// ---- Fixtures --------------------------------------------------------------------------
+
+private val captured = PointState(
+    status = PointStatus.CAPTURED,
+    progress = 1f,
+    position = GeoPoint(-6.2, 106.8),
+    accuracyMeters = 4.0,
+    deviceCount = 3,
+)
+
+private val emptyState = UiState()
+
+private val capturingState = UiState(
+    gps = GpsStatus.Searching(7),
+    points = listOf(PointState(PointStatus.CAPTURING, 0.45f, liveDeviceCount = 3), PointState(), PointState()),
+)
+
+private val resultState = UiState(
+    gps = GpsStatus.Ready(4.0),
+    points = listOf(captured, captured.copy(heightOffsetMeters = 1.5), captured.copy(heightOffsetMeters = -1.0)),
+    knownDevicesOptIn = true,
+    warnings = setOf(Warning.DeviceLost(1)),
+    result = ResultState(
+        pointPositions = listOf(GeoPoint(-6.2, 106.8), GeoPoint(-6.2, 106.80009), GeoPoint(-6.19993, 106.80003)),
+        sidesMeters = Triple(10.0, 8.5, 11.0),
+        devices = listOf(
+            DeviceOutcome.Located(1, true, 1.8, LocalPoint(4.0, 3.0), GeoPoint(-6.199973, 106.800036)),
+            DeviceOutcome.Located(2, false, 5.2, LocalPoint(8.0, 2.0), GeoPoint(-6.199982, 106.800072)),
+            DeviceOutcome.Unresolved(3, false, DeviceFailure.MissingAtPoints(listOf(2))),
+            DeviceOutcome.Unresolved(4, false, DeviceFailure.Geometry(TetrahedronError.InconsistentEdges)),
+        ),
+        gpsPoor = false,
+    ),
+)
+
+@Composable
+private fun widthClassForScreen(): WindowWidthSizeClass {
+    val w = LocalConfiguration.current.screenWidthDp
+    return when {
+        w < 600 -> WindowWidthSizeClass.Compact
+        w < 840 -> WindowWidthSizeClass.Medium
+        else -> WindowWidthSizeClass.Expanded
+    }
+}
+
+/** Plain stand-in for the osmdroid map, which cannot render in layoutlib. */
+private val fakeMap: @Composable (Modifier, Boolean) -> Unit = { modifier, fill ->
+    Box(
+        (if (fill) modifier else modifier.height(240.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) { Text("Map") }
+}
+
+@Composable
+private fun Host(state: UiState, dark: Boolean) {
+    GemasTheme(darkTheme = dark) {
+        CaptureScreen(
+            state = state,
+            widthClass = widthClassForScreen(),
+            permissionDenied = false,
+            onCapture = {},
+            onToggleKnown = {},
+            onEvent = {},
+            selectedDeviceId = 1,
+            mapPane = fakeMap,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+// ---- Tests: reference images are recorded with updateDebugScreenshotTest -----------------
+
+@PreviewTest @LightDevices @Composable
+fun ResultLight() = Host(resultState, dark = false)
+
+@PreviewTest @DarkDevices @Composable
+fun ResultDark() = Host(resultState, dark = true)
+
+@PreviewTest @SmallPhoneBothThemes @Composable
+fun EmptySmall() = Host(emptyState, dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+@PreviewTest @SmallPhoneBothThemes @Composable
+fun CapturingSmall() = Host(capturingState, dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+// Tall viewports show the whole scrolling column, including the result list and the toggle.
+@Preview(name = "tall phone", device = "spec:width=360dp,height=1700dp,dpi=420")
+@Preview(name = "tall phone dark", device = "spec:width=360dp,height=1700dp,dpi=420", uiMode = 0x21)
+@Preview(name = "tall font 2.0", device = "spec:width=360dp,height=3200dp,dpi=420", fontScale = 2.0f)
+annotation class TallPhone
+
+@PreviewTest @TallPhone @Composable
+fun ResultTall() = Host(resultState, dark = androidx.compose.foundation.isSystemInDarkTheme())

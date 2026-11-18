@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">gemas</string>
+    <string name="app_name">RSSI Depth Finder</string>
     <string name="screen_title">Find a device in 3D</string>
 
     <string name="action_guide">How to use</string>
