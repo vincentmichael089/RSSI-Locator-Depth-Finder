@@ -340,11 +340,14 @@ private fun HeightStepper(index: Int, offsetMeters: Double, onEvent: (UiEvent) -
 @Composable
 private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -> Unit) {
     val fmt = LocalUnitFormatter.current
+    val located = result.devices.filterIsInstance<DeviceOutcome.Located>()
+    val unresolved = result.devices.filterIsInstance<DeviceOutcome.Unresolved>()
+    var failuresExpanded by rememberSaveable { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.result_title), style = MaterialTheme.typography.titleMedium)
-            if (result.devices.isEmpty()) Text(stringResource(R.string.result_empty))
-            result.devices.forEach { d ->
+            if (located.isEmpty() && unresolved.isEmpty()) Text(stringResource(R.string.result_empty))
+            located.forEach { d ->
                 val selected = d.id == selectedId
                 Column(
                     Modifier.fillMaxWidth()
@@ -362,35 +365,50 @@ private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     }
-                    when (d) {
-                        is DeviceOutcome.Located -> {
-                            Text(
-                                stringResource(R.string.result_depth, fmt.format(d.depthMeters)),
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                            if (selected) {
-                                Text(
-                                    stringResource(
-                                        R.string.result_position,
-                                        fmt.formatLatLon(d.position.latitude, d.position.longitude),
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        }
-                        is DeviceOutcome.Unresolved -> Text(
-                            when (val f = d.failure) {
-                                is DeviceFailure.MissingAtPoints ->
-                                    pluralStringResource(R.plurals.result_missing, f.points.size, f.points.size, f.points.joinToString(", "))
-                                is DeviceFailure.Geometry -> stringResource(R.string.result_geometry)
-                            },
+                    Text(
+                        stringResource(R.string.result_depth, fmt.format(d.depthMeters)),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    if (selected) {
+                        Text(
+                            stringResource(R.string.result_position, fmt.formatLatLon(d.position.latitude, d.position.longitude)),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
             }
+            if (unresolved.isNotEmpty()) {
+                // One collapsed row for everything that could not be located, grouped by reason.
+                Row(
+                    Modifier.fillMaxWidth().clickable { failuresExpanded = !failuresExpanded }
+                        .heightIn(min = CaptureButtonMinHeight).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        pluralStringResource(R.plurals.result_unlocated, unresolved.size, unresolved.size),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(stringResource(if (failuresExpanded) R.string.points_hide else R.string.points_show_more))
+                }
+                if (failuresExpanded) {
+                    groupFailures(unresolved).forEach { g ->
+                        Text(failureGroupText(g), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun failureGroupText(g: FailureGroup): String {
+    val base = when (val f = g.failure) {
+        is DeviceFailure.MissingAtPoints ->
+            pluralStringResource(R.plurals.result_group_missing, g.count, g.count, f.points.joinToString(", "))
+        is DeviceFailure.Geometry -> pluralStringResource(R.plurals.result_group_geometry, g.count, g.count)
+    }
+    return if (g.knownCount > 0) base + " " + stringResource(R.string.result_group_known, g.knownCount) else base
 }
 
 /** Round marker in the known or unknown colour. */

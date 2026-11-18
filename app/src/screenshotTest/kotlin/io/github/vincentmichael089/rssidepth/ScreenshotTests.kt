@@ -111,14 +111,36 @@ private val resultState = UiState(
         pointPositions = listOf(GeoPoint(-6.2, 106.8), GeoPoint(-6.2, 106.80009), GeoPoint(-6.19993, 106.80003)),
         sidesMeters = Triple(10.0, 8.5, 11.0),
         devices = listOf(
-            DeviceOutcome.Located(1, true, 1.8, LocalPoint(4.0, 3.0), GeoPoint(-6.199973, 106.800036)),
-            DeviceOutcome.Located(2, false, 5.2, LocalPoint(8.0, 2.0), GeoPoint(-6.199982, 106.800072)),
+            DeviceOutcome.Located(1, true, 1.8, LocalPoint(4.0, 3.0), GeoPoint(-6.199973, 106.800036), -62.0),
+            DeviceOutcome.Located(2, false, 5.2, LocalPoint(8.0, 2.0), GeoPoint(-6.199982, 106.800072), -70.0),
             DeviceOutcome.Unresolved(3, false, DeviceFailure.MissingAtPoints(listOf(2))),
             DeviceOutcome.Unresolved(4, false, DeviceFailure.Geometry(TetrahedronError.InconsistentEdges)),
         ),
         gpsPoor = false,
     ),
 )
+
+// About 20 devices: 14 located (shallowest first) and 6 that could not be located.
+private val manyDevicesState = resultState.let { base ->
+    val depths = listOf(0.8, 1.2, 1.5, 1.9, 2.4, 2.4, 3.0, 3.3, 3.9, 4.4, 4.8, 5.2, 5.9, 6.5)
+    val located = depths.mapIndexed { i, d ->
+        DeviceOutcome.Located(
+            i + 1, i == 2, d, LocalPoint(1.0 + i, 2.0), GeoPoint(-6.19998 - i * 1e-6, 106.80001 + i * 1e-6), -60.0 - i,
+        )
+    }
+    val failed = listOf(
+        DeviceOutcome.Unresolved(15, false, DeviceFailure.MissingAtPoints(listOf(2))),
+        DeviceOutcome.Unresolved(16, false, DeviceFailure.MissingAtPoints(listOf(2))),
+        DeviceOutcome.Unresolved(17, true, DeviceFailure.MissingAtPoints(listOf(2))),
+        DeviceOutcome.Unresolved(18, false, DeviceFailure.MissingAtPoints(listOf(3))),
+        DeviceOutcome.Unresolved(19, false, DeviceFailure.MissingAtPoints(listOf(1, 2))),
+        DeviceOutcome.Unresolved(20, false, DeviceFailure.Geometry(TetrahedronError.InconsistentEdges)),
+    )
+    base.copy(
+        warnings = setOf(Warning.DeviceLost(4)),
+        result = base.result!!.copy(devices = located + failed),
+    )
+}
 
 @Composable
 private fun widthClassForScreen(): WindowWidthSizeClass {
@@ -261,3 +283,11 @@ private fun MyLocationMessage(dark: Boolean) {
 
 @PreviewTest @SmallPhoneBothThemes @Composable
 fun MyLocationNoFix() = MyLocationMessage(dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+// Twenty devices: located ones listed shallowest first, failures in one collapsed row.
+@Preview(name = "very tall phone", device = "spec:width=360dp,height=2600dp,dpi=420")
+@Preview(name = "very tall phone dark", device = "spec:width=360dp,height=2600dp,dpi=420", uiMode = 0x21)
+annotation class VeryTallPhone
+
+@PreviewTest @VeryTallPhone @Composable
+fun ManyDevicesTall() = Host(manyDevicesState, dark = androidx.compose.foundation.isSystemInDarkTheme())

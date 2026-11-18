@@ -245,15 +245,22 @@ class CaptureViewModel(
         }
         val report = DepthEstimator(st.calibration).estimate(points[0], points[1], points[2])
         val knownKeys = data.flatMap { it!!.knownKeys }.toSet()
-        val outcomes = report.estimates.mapIndexed { i, e ->
-            val id = i + 1
-            val isKnown = e.deviceKey in knownKeys
-            when (e) {
-                is DeviceEstimate.Estimated ->
-                    DeviceOutcome.Located(id, isKnown, e.depthMeters, e.local, e.position)
-                is DeviceEstimate.Failed -> DeviceOutcome.Unresolved(id, isKnown, e.failure)
-            }
+        val signals = report.estimates.associate { e ->
+            e.deviceKey to data.mapNotNull { it!!.rssiByDevice[e.deviceKey] }.maxOrNull()
         }
+        // Located devices first (shallowest first), then the ones that could not be located.
+        // Anonymous ids are assigned after sorting, so "Device 1" is the shallowest.
+        val located = report.estimates.filterIsInstance<DeviceEstimate.Estimated>().map { e ->
+            DeviceOutcome.Located(
+                0, e.deviceKey in knownKeys, e.depthMeters, e.local, e.position, signals[e.deviceKey] ?: -100.0,
+            )
+        }
+        val failed = report.estimates.filterIsInstance<DeviceEstimate.Failed>()
+        val outcomes: List<DeviceOutcome> =
+            sortLocated(located).mapIndexed { i, d -> d.copy(id = i + 1) } +
+                failed.mapIndexed { i, f ->
+                    DeviceOutcome.Unresolved(located.size + i + 1, f.deviceKey in knownKeys, f.failure)
+                }
         _state.update {
             it.copy(
                 problem = null,

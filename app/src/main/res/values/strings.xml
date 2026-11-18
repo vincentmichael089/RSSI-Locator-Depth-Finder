@@ -21,7 +21,6 @@
     <string name="result_unknown">unknown</string>
     <string name="result_depth">depth %1$s</string>
     <string name="result_position">Position: %1$s</string>
-    <string name="result_geometry">Cannot be calculated from these readings. Walk a wider triangle and record again.</string>
 
     <string name="legend_known">Known (paired) device</string>
     <string name="legend_unknown">Unknown device</string>
@@ -74,12 +73,8 @@
         <item quantity="other">%1$d satellites</item>
     </plurals>
     <plurals name="warning_device_lost">
-        <item quantity="one">%1$d device seen earlier is missing at a later point. Redo the capture.</item>
-        <item quantity="other">%1$d devices seen earlier are missing at a later point. Redo the capture.</item>
-    </plurals>
-    <plurals name="result_missing">
-        <item quantity="one">Lost at point %2$s. Redo the capture.</item>
-        <item quantity="other">Lost at points %2$s. Redo the capture.</item>
+        <item quantity="one">%1$d device lost between points</item>
+        <item quantity="other">%1$d devices lost between points</item>
     </plurals>
     <string name="points_summary_title">All three points recorded</string>
     <string name="points_summary_accuracy">Worst GPS accuracy %1$s</string>
@@ -107,4 +102,18 @@
     <string name="my_location">My location</string>
     <string name="my_location_none">No GPS position yet</string>
     <string name="gps_paused">GPS paused, tap to resume</string>
+    <string name="points_show_more">Show</string>
+    <string name="result_group_known">(%1$d known)</string>
+    <plurals name="result_unlocated">
+        <item quantity="one">%1$d device could not be located</item>
+        <item quantity="other">%1$d devices could not be located</item>
+    </plurals>
+    <plurals name="result_group_missing">
+        <item quantity="one">%1$d device lost at point %2$s. Redo the capture.</item>
+        <item quantity="other">%1$d devices lost at point %2$s. Redo the capture.</item>
+    </plurals>
+    <plurals name="result_group_geometry">
+        <item quantity="one">%1$d device cannot be calculated from these readings. Walk a wider triangle.</item>
+        <item quantity="other">%1$d devices cannot be calculated from these readings. Walk a wider triangle.</item>
+    </plurals>
 </resources>

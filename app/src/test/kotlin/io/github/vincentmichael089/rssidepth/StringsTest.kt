@@ -25,7 +25,7 @@ class StringsTest {
 
     @Test
     fun countedMessagesAreDefinedAsPlurals() {
-        listOf("point_row_captured", "warning_device_lost", "result_missing", "gps_satellites", "point_row_scanning")
+        listOf("point_row_captured", "warning_device_lost", "result_unlocated", "result_group_missing", "result_group_geometry", "gps_satellites", "point_row_scanning")
             .forEach { assertThat(strings).contains("<plurals name=\"$it\">") }
     }
 }

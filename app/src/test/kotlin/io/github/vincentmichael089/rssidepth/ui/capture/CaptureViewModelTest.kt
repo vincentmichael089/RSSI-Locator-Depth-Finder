@@ -578,4 +578,25 @@ class CaptureViewModelTest {
         runCurrent()
         assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED))
     }
+
+    @Test
+    fun resultListsLocatedDevicesShallowestFirstThenFailures() = runTest {
+        val vm = vm()
+        val all = mapOf(
+            "deep" to Triple(4.0, 3.0, 5.0), "shallow" to Triple(8.0, 2.0, 2.0), "middle" to Triple(2.0, 6.0, 3.5),
+            "lost" to Triple(5.0, 5.0, 2.5),
+        )
+        captureAt(vm, 0, all)
+        captureAt(vm, 1, all - "lost")
+        captureAt(vm, 2, all)
+        vm.onEvent(UiEvent.Compute)
+        val devices = vm.state.value.result!!.devices
+        val located = devices.filterIsInstance<DeviceOutcome.Located>()
+        assertThat(located.map { it.depthMeters }).isInOrder()
+        assertThat(located.map { it.id }).containsExactly(1, 2, 3).inOrder()
+        // The failure comes after all located devices and has the next id.
+        assertThat(devices.last()).isInstanceOf(DeviceOutcome.Unresolved::class.java)
+        assertThat(devices.last().id).isEqualTo(4)
+        assertThat(located.all { it.signalDbm < 0 }).isTrue()
+    }
 }

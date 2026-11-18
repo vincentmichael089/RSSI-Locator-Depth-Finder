@@ -93,6 +93,8 @@ sealed interface DeviceOutcome {
         val depthMeters: Double,
         val local: LocalPoint,
         val position: GeoPoint,
+        /** Strongest median RSSI (dBm) over the three points: a tie-breaker when sorting. */
+        val signalDbm: Double,
     ) : DeviceOutcome
 
     data class Unresolved(
