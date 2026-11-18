@@ -40,7 +40,7 @@ import io.github.vincentmichael089.rssidepth.ui.theme.GemasTheme
 @Preview(name = "landscape", group = "light", device = "spec:width=891dp,height=411dp,dpi=420")
 @Preview(name = "foldable", group = "light", device = "spec:width=673dp,height=841dp,dpi=420")
 @Preview(name = "tablet", group = "light", device = "spec:width=1280dp,height=800dp,dpi=240")
-@Preview(name = "font 2.0", group = "light", device = "spec:width=360dp,height=640dp,dpi=420", fontScale = 2.0f)
+@Preview(name = "font scale 2", group = "light", device = "spec:width=360dp,height=640dp,dpi=420", fontScale = 2.0f)
 annotation class LightDevices
 
 @Preview(name = "small phone dark", group = "dark", device = "spec:width=360dp,height=640dp,dpi=420", uiMode = 0x21)
@@ -48,7 +48,7 @@ annotation class LightDevices
 @Preview(name = "landscape dark", group = "dark", device = "spec:width=891dp,height=411dp,dpi=420", uiMode = 0x21)
 @Preview(name = "foldable dark", group = "dark", device = "spec:width=673dp,height=841dp,dpi=420", uiMode = 0x21)
 @Preview(name = "tablet dark", group = "dark", device = "spec:width=1280dp,height=800dp,dpi=240", uiMode = 0x21)
-@Preview(name = "font 2.0 dark", group = "dark", device = "spec:width=360dp,height=640dp,dpi=420", fontScale = 2.0f, uiMode = 0x21)
+@Preview(name = "font scale 2 dark", group = "dark", device = "spec:width=360dp,height=640dp,dpi=420", fontScale = 2.0f, uiMode = 0x21)
 annotation class DarkDevices
 
 @Preview(name = "small phone", device = "spec:width=360dp,height=640dp,dpi=420")
@@ -67,10 +67,38 @@ private val captured = PointState(
 
 private val emptyState = UiState()
 
+// P1 recorded, P2 next.
+private val partialState = UiState(
+    gps = GpsStatus.Ready(4.0),
+    points = listOf(captured.copy(hasBeenRecorded = true), PointState(heightOffsetMeters = 1.5), PointState()),
+)
+
+// P1 recorded and P2's signal readings are done, waiting for a GPS position.
+private val waitingState = UiState(
+    gps = GpsStatus.Searching(5),
+    points = listOf(captured.copy(hasBeenRecorded = true), PointState(PointStatus.WAITING_FOR_GPS, 1f, hasBeenRecorded = false), PointState()),
+)
+
+// P2 was recorded, redone, and is the next target ("Record point 2 again").
+private val redoState = UiState(
+    gps = GpsStatus.Ready(4.0),
+    points = listOf(captured.copy(hasBeenRecorded = true), PointState(heightOffsetMeters = 1.5, hasBeenRecorded = true), captured.copy(hasBeenRecorded = true)),
+)
+
+// All three recorded, result not computed yet: the button says "Show result".
+private val readyState = UiState(
+    gps = GpsStatus.Ready(4.0),
+    points = listOf(
+        captured.copy(hasBeenRecorded = true),
+        captured.copy(heightOffsetMeters = 1.5, hasBeenRecorded = true),
+        captured.copy(heightOffsetMeters = -1.0, hasBeenRecorded = true),
+    ),
+)
+
 private val capturingState = UiState(
     headingDegrees = 30f,
     gps = GpsStatus.Searching(7),
-    points = listOf(PointState(PointStatus.CAPTURING, 0.45f, liveDeviceCount = 3), PointState(), PointState()),
+    points = listOf(PointState(PointStatus.CAPTURING, 0.45f, liveDeviceCount = 3, secondsLeft = 6), PointState(), PointState()),
 )
 
 private val resultState = UiState(
@@ -166,7 +194,7 @@ fun CapturingSmall() = Host(capturingState, dark = androidx.compose.foundation.i
 // Tall viewports show the whole scrolling column, including the result list and the toggle.
 @Preview(name = "tall phone", device = "spec:width=360dp,height=1700dp,dpi=420")
 @Preview(name = "tall phone dark", device = "spec:width=360dp,height=1700dp,dpi=420", uiMode = 0x21)
-@Preview(name = "tall font 2.0", device = "spec:width=360dp,height=3200dp,dpi=420", fontScale = 2.0f)
+@Preview(name = "tall font scale 2", device = "spec:width=360dp,height=3200dp,dpi=420", fontScale = 2.0f)
 annotation class TallPhone
 
 @PreviewTest @TallPhone @Composable
@@ -178,3 +206,31 @@ annotation class TallPhoneLight
 
 @PreviewTest @TallPhoneLight @Composable
 fun ResultExpandedTall() = Host(resultState, dark = false, pointsExpanded = true)
+
+// ---- The single capture button in each of its states --------------------------------------
+
+@PreviewTest @SmallPhoneBothThemes @Composable
+fun PartialSmall() = Host(partialState, dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+@PreviewTest @SmallPhoneBothThemes @Composable
+fun WaitingGpsSmall() = Host(waitingState, dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+@PreviewTest @SmallPhoneBothThemes @Composable
+fun RedoSmall() = Host(redoState, dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+// "Show result" at every size: bottom bar on phones, bottom of the controls pane on wide screens.
+@PreviewTest @LightDevices @Composable
+fun ReadyLight() = Host(readyState, dark = false)
+
+@PreviewTest @DarkDevices @Composable
+fun ReadyDark() = Host(readyState, dark = true)
+
+// Tall viewports show the point rows themselves.
+@PreviewTest @TallPhone @Composable
+fun ReadyTall() = Host(readyState, dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+@PreviewTest @TallPhone @Composable
+fun CapturingTall() = Host(capturingState, dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+@PreviewTest @TallPhone @Composable
+fun RedoTall() = Host(redoState, dark = androidx.compose.foundation.isSystemInDarkTheme())

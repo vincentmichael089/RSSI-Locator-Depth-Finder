@@ -2,6 +2,12 @@ package io.github.vincentmichael089.rssidepth.ui.capture
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +60,9 @@ import io.github.vincentmichael089.rssidepth.ui.theme.LocalUnitFormatter
 /** Minimum touch target for capture buttons: gloves, dirty or cracked screens. */
 private val CaptureButtonMinHeight = 56.dp
 
+/** Height stepper buttons: 48 dp, the usual minimum touch target. */
+private val StepperButtonSize = 48.dp
+
 /**
  * Stateless main screen. Compact width: map (when present) above the controls, all scrolling
  * together so large font scales still work. Medium and expanded: map and controls side by side.
@@ -76,8 +85,12 @@ fun CaptureScreen(
     pointsExpandedInitially: Boolean = false,
 ) {
     var showGuide by rememberSaveable { mutableStateOf(false) }
+    val compact = widthClass == WindowWidthSizeClass.Compact || mapPane == null
+    val action = primaryAction(state)
     Scaffold(
         modifier = modifier,
+        // Compact: the one capture button is pinned to the bottom of the screen.
+        bottomBar = { if (compact && action != PrimaryAction.Done) PrimaryBar(action, onCapture, onEvent) },
         topBar = {
             TopAppBar(
                 title = {
@@ -100,15 +113,19 @@ fun CaptureScreen(
         }
         Column(Modifier.padding(padding)) {
             GpsChip(state.gps, onEnableGps, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            if (widthClass == WindowWidthSizeClass.Compact || mapPane == null) {
+            if (compact) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     mapPane?.invoke(Modifier.fillMaxWidth(), false)
                     controls(Modifier.fillMaxWidth())
                 }
             } else {
                 Row(Modifier.fillMaxSize()) {
-                    mapPane(Modifier.weight(1f).fillMaxSize(), true)
-                    controls(Modifier.weight(1f).verticalScroll(rememberScrollState()))
+                    mapPane!!(Modifier.weight(1f).fillMaxSize(), true)
+                    // Medium and expanded: the button sits at the bottom of the controls pane.
+                    Column(Modifier.weight(1f).fillMaxSize()) {
+                        controls(Modifier.weight(1f).verticalScroll(rememberScrollState()))
+                        if (action != PrimaryAction.Done) PrimaryBar(action, onCapture, onEvent)
+                    }
                 }
             }
         }
@@ -146,22 +163,12 @@ private fun Controls(
         if (collapse) {
             PointsSummary(state, pointsExpanded) { pointsExpanded = !pointsExpanded }
         }
-        if (!collapse || pointsExpanded) {
-            state.points.forEachIndexed { i, point ->
-                PointCard(i, point, state.capturing, onCapture, onEvent)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                onClick = { onEvent(UiEvent.Compute) },
-                enabled = state.allCaptured,
-                modifier = Modifier.weight(1f).heightIn(min = CaptureButtonMinHeight),
-            ) { Text(stringResource(R.string.action_compute)) }
-            OutlinedButton(
-                onClick = { onEvent(UiEvent.Reset) },
-                modifier = Modifier.weight(1f).heightIn(min = CaptureButtonMinHeight),
-            ) { Text(stringResource(R.string.action_reset)) }
-        }
+        if (!collapse || pointsExpanded) PointsCard(state, onEvent)
+        // Start over is deliberately separate from the primary button, far from where thumbs land.
+        OutlinedButton(
+            onClick = { onEvent(UiEvent.Reset) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = CaptureButtonMinHeight),
+        ) { Text(stringResource(R.string.action_reset)) }
         if (!collapse) state.result?.let { ResultCard(it, selectedDeviceId, onSelectDevice) }
         mapSettings?.invoke()
         KnownDevicesToggle(state.knownDevicesOptIn, onToggleKnown)
@@ -225,84 +232,103 @@ private fun Banner(text: String, isError: Boolean) {
     }
 }
 
+/** The one capture button, pinned at the bottom. Disabled with progress text while recording. */
 @Composable
-private fun PointCard(
-    index: Int,
-    point: PointState,
-    anyCapturing: Boolean,
-    onCapture: (Int) -> Unit,
-    onEvent: (UiEvent) -> Unit,
-) {
-    val fmt = LocalUnitFormatter.current
-    val number = index + 1
+private fun PrimaryBar(action: PrimaryAction, onCapture: (Int) -> Unit, onEvent: (UiEvent) -> Unit) {
+    val (label, enabled, onClick) = when (action) {
+        is PrimaryAction.Record -> Triple(
+            stringResource(if (action.again) R.string.primary_record_again else R.string.primary_record, action.pointIndex + 1),
+            true,
+        ) { onCapture(action.pointIndex) }
+        PrimaryAction.ShowResult -> Triple(stringResource(R.string.action_compute), true) { onEvent(UiEvent.Compute) }
+        is PrimaryAction.Recording -> Triple(
+            stringResource(R.string.primary_recording, action.pointIndex + 1, action.secondsLeft), false,
+        ) {}
+        is PrimaryAction.WaitingForGps -> Triple(stringResource(R.string.primary_waiting_gps), false) {}
+        PrimaryAction.Done -> return
+    }
+    androidx.compose.material3.Surface(tonalElevation = 3.dp, shadowElevation = 3.dp) {
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .heightIn(min = CaptureButtonMinHeight),
+        ) { Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+    }
+}
+
+/** Compact status rows, one per point: status, a small Redo once recorded, height stepper for P2/P3. */
+@Composable
+private fun PointsCard(state: UiState, onEvent: (UiEvent) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.point_title, number), style = MaterialTheme.typography.titleMedium)
-            Text(
-                when (point.status) {
-                    PointStatus.EMPTY -> stringResource(R.string.point_status_empty)
-                    PointStatus.CAPTURING -> pluralStringResource(
-                        R.plurals.point_status_scanning, point.liveDeviceCount, point.liveDeviceCount,
-                    )
-                    PointStatus.WAITING_FOR_GPS -> stringResource(R.string.point_status_waiting_gps)
-                    PointStatus.CAPTURED -> pluralStringResource(
-                        R.plurals.point_status_captured,
-                        point.deviceCount,
-                        fmt.formatAccuracy(point.accuracyMeters ?: 0.0),
-                        point.deviceCount,
-                    )
-                },
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            if (point.status == PointStatus.CAPTURING || point.status == PointStatus.WAITING_FOR_GPS) {
-                LinearProgressIndicator(progress = { point.progress }, modifier = Modifier.fillMaxWidth())
-            }
-            val captured = point.status == PointStatus.CAPTURED
-            Button(
-                onClick = { if (captured) onEvent(UiEvent.RedoPoint(index)) else onCapture(index) },
-                enabled = !anyCapturing,
-                modifier = Modifier.fillMaxWidth().heightIn(min = CaptureButtonMinHeight),
-            ) {
-                Text(
-                    stringResource(if (captured) R.string.point_redo else R.string.point_record, number),
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            if (index == 0) {
-                Text(stringResource(R.string.point_reference_level), style = MaterialTheme.typography.bodyMedium)
-            } else {
-                HeightStepper(index, point.heightOffsetMeters, onEvent)
+        Column {
+            state.points.forEachIndexed { i, point ->
+                if (i > 0) HorizontalDivider()
+                PointRow(i, point, state.capturing, onEvent)
             }
         }
     }
 }
 
 @Composable
+private fun PointRow(index: Int, point: PointState, anyCapturing: Boolean, onEvent: (UiEvent) -> Unit) {
+    val fmt = LocalUnitFormatter.current
+    val number = index + 1
+    val text = when (point.status) {
+        PointStatus.EMPTY -> stringResource(R.string.point_row_empty, number)
+        PointStatus.CAPTURING -> pluralStringResource(
+            R.plurals.point_row_scanning, point.liveDeviceCount, number, point.liveDeviceCount,
+        )
+        PointStatus.WAITING_FOR_GPS -> stringResource(R.string.point_row_waiting, number)
+        PointStatus.CAPTURED -> pluralStringResource(
+            R.plurals.point_row_captured, point.deviceCount,
+            number, fmt.formatAccuracy(point.accuracyMeters ?: 0.0), point.deviceCount,
+        )
+    }
+    val redoDescription = stringResource(R.string.point_redo_description, number)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            if (point.status == PointStatus.CAPTURED) {
+                TextButton(
+                    onClick = { onEvent(UiEvent.RedoPoint(index)) },
+                    enabled = !anyCapturing,
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = redoDescription },
+                ) { Text(stringResource(R.string.point_redo)) }
+            }
+        }
+        if (point.status == PointStatus.CAPTURING || point.status == PointStatus.WAITING_FOR_GPS) {
+            LinearProgressIndicator(progress = { point.progress }, modifier = Modifier.fillMaxWidth())
+        }
+        if (index > 0) HeightStepper(index, point.heightOffsetMeters, onEvent)
+    }
+}
+
+/** [-] label and value [+], buttons at least 48 dp. */
+@Composable
 private fun HeightStepper(index: Int, offsetMeters: Double, onEvent: (UiEvent) -> Unit) {
     val fmt = LocalUnitFormatter.current
     val step = fmt.offsetStepMeters
     val lower = stringResource(R.string.point_height_lower, index + 1)
     val raise = stringResource(R.string.point_height_raise, index + 1)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.point_height_label), style = MaterialTheme.typography.bodyMedium)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(
-                onClick = { onEvent(UiEvent.SetHeightOffset(index, offsetMeters - step)) },
-                modifier = Modifier.size(CaptureButtonMinHeight).semantics { contentDescription = lower },
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-            ) { Text("−", style = MaterialTheme.typography.titleLarge) }
-            Text(
-                fmt.formatSigned(offsetMeters),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-            FilledTonalButton(
-                onClick = { onEvent(UiEvent.SetHeightOffset(index, offsetMeters + step)) },
-                modifier = Modifier.size(CaptureButtonMinHeight).semantics { contentDescription = raise },
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-            ) { Text("+", style = MaterialTheme.typography.titleLarge) }
+    Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(
+            onClick = { onEvent(UiEvent.SetHeightOffset(index, offsetMeters - step)) },
+            modifier = Modifier.size(StepperButtonSize).semantics { contentDescription = lower },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+        ) { Text("\u2212", style = MaterialTheme.typography.titleLarge) }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.point_height_label), style = MaterialTheme.typography.bodySmall)
+            Text(fmt.formatSigned(offsetMeters), style = MaterialTheme.typography.titleMedium)
         }
+        FilledTonalButton(
+            onClick = { onEvent(UiEvent.SetHeightOffset(index, offsetMeters + step)) },
+            modifier = Modifier.size(StepperButtonSize).semantics { contentDescription = raise },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+        ) { Text("+", style = MaterialTheme.typography.titleLarge) }
     }
 }
 

@@ -7,12 +7,6 @@
     <string name="action_continue">Continue</string>
     <string name="action_cancel">Cancel</string>
 
-    <string name="point_title">Point %1$d</string>
-    <string name="point_status_empty">Not recorded yet</string>
-    <string name="point_status_waiting_gps">Signal readings done. Waiting for a GPS position.</string>
-    <string name="point_record">Record point %1$d</string>
-    <string name="point_redo">Redo point %1$d</string>
-    <string name="point_reference_level">Reference level</string>
     <string name="point_height_label">Height compared to P1</string>
     <string name="point_height_raise">Raise height offset of point %1$d</string>
     <string name="point_height_lower">Lower height offset of point %1$d</string>
@@ -49,7 +43,7 @@
     <string name="known_toggle_title">Show my devices</string>
     <string name="known_toggle_reason">Mark devices paired with this phone in blue. Asks for Bluetooth permission.</string>
 
-    <string name="instructions">Walk to point 1, press Record, stand still. Repeat at points 2 and 3. Then press Show result.</string>
+    <string name="instructions">Walk to each point and press the button at the bottom. Stand still while it records. After point 3, press Show result.</string>
 
     <string name="guide_title">How to use</string>
     <string name="guide_1">Finish all three points within about 5 minutes. Bluetooth addresses may change after that.</string>
@@ -79,14 +73,6 @@
         <item quantity="one">%1$d satellite</item>
         <item quantity="other">%1$d satellites</item>
     </plurals>
-    <plurals name="point_status_scanning">
-        <item quantity="one">Scanning\u2026 %1$d device found. Stand still.</item>
-        <item quantity="other">Scanning\u2026 %1$d devices found. Stand still.</item>
-    </plurals>
-    <plurals name="point_status_captured">
-        <item quantity="one">Recorded, GPS %1$s, %2$d device</item>
-        <item quantity="other">Recorded, GPS %1$s, %2$d devices</item>
-    </plurals>
     <plurals name="warning_device_lost">
         <item quantity="one">%1$d device seen earlier is missing at a later point. Redo the capture.</item>
         <item quantity="other">%1$d devices seen earlier are missing at a later point. Redo the capture.</item>
@@ -99,4 +85,20 @@
     <string name="points_summary_accuracy">Worst GPS accuracy %1$s</string>
     <string name="points_show">Show points</string>
     <string name="points_hide">Hide points</string>
+    <string name="primary_record">Record point %1$d</string>
+    <string name="primary_record_again">Record point %1$d again</string>
+    <string name="primary_recording">Recording point %1$d\u2026 %2$ds</string>
+    <string name="primary_waiting_gps">Waiting for GPS\u2026</string>
+    <string name="point_row_empty">P%1$d \u2013 not recorded</string>
+    <string name="point_row_waiting">P%1$d \u00B7 Waiting for GPS\u2026</string>
+    <string name="point_redo">Redo</string>
+    <string name="point_redo_description">Redo point %1$d</string>
+    <plurals name="point_row_captured">
+        <item quantity="one">P%1$d \u2713 %2$s \u00B7 %3$d device</item>
+        <item quantity="other">P%1$d \u2713 %2$s \u00B7 %3$d devices</item>
+    </plurals>
+    <plurals name="point_row_scanning">
+        <item quantity="one">P%1$d \u00B7 Scanning\u2026 %2$d device found</item>
+        <item quantity="other">P%1$d \u00B7 Scanning\u2026 %2$d devices found</item>
+    </plurals>
 </resources>
