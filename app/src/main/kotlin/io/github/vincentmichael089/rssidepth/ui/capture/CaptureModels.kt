@@ -105,6 +105,8 @@ data class UiState(
     val knownDevicesOptIn: Boolean = false,
     /** When true the map must not touch the network (cached tiles and the meter grid only). */
     val offlineMode: Boolean = false,
+    /** First GPS position seen, so the map can centre on the user before point 1 exists. */
+    val firstFixPosition: GeoPoint? = null,
     val gps: GpsStatus = GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED),
     val calibration: RssiDistanceModel = RssiDistanceModel(),
     val result: ResultState? = null,

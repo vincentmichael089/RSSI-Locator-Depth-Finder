@@ -438,4 +438,19 @@ class CaptureViewModelTest {
         vm.onEvent(UiEvent.Reset)
         assertThat(vm.state.value.offlineMode).isTrue()
     }
+
+    @Test
+    fun firstFixPositionIsKeptForCentringTheMapAndSurvivesReset() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.SetLocationActive(true))
+        runCurrent()
+        assertThat(vm.state.value.firstFixPosition).isNull()
+        location.fixes.emit(GpsFix(origin, 5.0))
+        runCurrent()
+        location.fixes.emit(GpsFix(GeoPoint(1.0, 2.0), 5.0))
+        runCurrent()
+        assertThat(vm.state.value.firstFixPosition).isEqualTo(origin)
+        vm.onEvent(UiEvent.Reset)
+        assertThat(vm.state.value.firstFixPosition).isEqualTo(origin)
+    }
 }

@@ -18,7 +18,11 @@ import io.github.vincentmichael089.rssidepth.domain.DeviceFailure
 import io.github.vincentmichael089.rssidepth.domain.GeoPoint
 import io.github.vincentmichael089.rssidepth.domain.LocalPoint
 import io.github.vincentmichael089.rssidepth.domain.TetrahedronError
+import androidx.compose.foundation.layout.padding
 import io.github.vincentmichael089.rssidepth.ui.capture.CaptureScreen
+import io.github.vincentmichael089.rssidepth.ui.map.MapHandle
+import io.github.vincentmichael089.rssidepth.ui.map.MapPaneLayout
+import io.github.vincentmichael089.rssidepth.ui.map.MapSettings
 import io.github.vincentmichael089.rssidepth.ui.capture.GpsStatus
 import io.github.vincentmichael089.rssidepth.ui.capture.GpsUnavailableReason
 import io.github.vincentmichael089.rssidepth.ui.capture.DeviceOutcome
@@ -64,11 +68,13 @@ private val captured = PointState(
 private val emptyState = UiState()
 
 private val capturingState = UiState(
+    headingDegrees = 30f,
     gps = GpsStatus.Searching(7),
     points = listOf(PointState(PointStatus.CAPTURING, 0.45f, liveDeviceCount = 3), PointState(), PointState()),
 )
 
 private val resultState = UiState(
+    headingDegrees = 30f,
     gps = GpsStatus.Ready(4.0),
     points = listOf(captured, captured.copy(heightOffsetMeters = 1.5), captured.copy(heightOffsetMeters = -1.0)),
     knownDevicesOptIn = true,
@@ -96,17 +102,36 @@ private fun widthClassForScreen(): WindowWidthSizeClass {
     }
 }
 
-/** Plain stand-in for the osmdroid map, which cannot render in layoutlib. */
+/**
+ * Stand-in for the osmdroid map, which cannot render in layoutlib. It uses the real pane layout
+ * (north arrow, hint, zoom buttons, legend) and draws the two things osmdroid draws itself, the
+ * scale bar and the attribution, at the same places, so overlaps would show up here.
+ */
 private val fakeMap: @Composable (Modifier, Boolean) -> Unit = { modifier, fill ->
-    Box(
-        (if (fill) modifier else modifier.height(240.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
-        contentAlignment = Alignment.Center,
-    ) { Text("Map") }
+    val state = LocalPreviewState.current
+    MapPaneLayout(
+        state = state,
+        selected = null,
+        hasTarget = state.points[0].position != null,
+        fillHeight = fill,
+        modifier = modifier,
+        onZoomIn = {},
+        onZoomOut = {},
+    ) {
+        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color(0xFFCFE3C8)), contentAlignment = Alignment.Center) {
+            Text("Map tiles")
+        }
+        Text("2 km", Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 40.dp))
+        Text("\u00A9 OpenStreetMap contributors", Modifier.align(Alignment.BottomEnd).padding(4.dp), style = MaterialTheme.typography.labelSmall)
+    }
 }
+
+private val LocalPreviewState = androidx.compose.runtime.staticCompositionLocalOf { UiState() }
 
 @Composable
 private fun Host(state: UiState, dark: Boolean) {
     GemasTheme(darkTheme = dark) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalPreviewState provides state) {
         CaptureScreen(
             state = state,
             widthClass = widthClassForScreen(),
@@ -116,8 +141,10 @@ private fun Host(state: UiState, dark: Boolean) {
             onEvent = {},
             selectedDeviceId = 1,
             mapPane = fakeMap,
+            mapSettings = { MapSettings(state.offlineMode, androidx.compose.runtime.remember { MapHandle() }, {}) },
             modifier = Modifier.fillMaxSize(),
         )
+        }
     }
 }
 
@@ -142,4 +169,4 @@ fun CapturingSmall() = Host(capturingState, dark = androidx.compose.foundation.i
 annotation class TallPhone
 
 @PreviewTest @TallPhone @Composable
-fun ResultTall() = Host(resultState, dark = androidx.compose.foundation.isSystemInDarkTheme())
+fun ResultTall() = Host(resultState.copy(offlineMode = true), dark = androidx.compose.foundation.isSystemInDarkTheme())

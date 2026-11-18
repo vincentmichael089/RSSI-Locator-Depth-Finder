@@ -29,7 +29,7 @@ class UnitFormatterTest {
 
     @Test
     fun nonFiniteShowsDash() {
-        assertThat(en.format(Double.NaN)).isEqualTo("- m")
+        assertThat(en.format(Double.NaN)).isEqualTo("-")
     }
 
     @Test
@@ -40,6 +40,61 @@ class UnitFormatterTest {
     @Test
     fun stepIsHalfAMeter() {
         assertThat(en.offsetStepMeters).isEqualTo(0.5)
+    }
+}
+
+class KilometerFormatTest {
+    private val en = UnitFormatter(LengthUnit.METERS, Locale.US)
+
+    @Test
+    fun switchesToKilometersFromOneThousandMeters() {
+        assertThat(en.format(999.0)).isEqualTo("999.0 m")
+        assertThat(en.format(1000.0)).isEqualTo("1.0 km")
+        assertThat(en.format(2_000_000.0)).isEqualTo("2000 km")
+    }
+
+    @Test
+    fun roundingIsDoneBeforeChoosingTheUnit() {
+        assertThat(en.format(999.96)).isEqualTo("1.0 km")
+        assertThat(en.format(999.96, 0)).isEqualTo("1 km")
+    }
+
+    @Test
+    fun kilometerDecimalsAreSensible() {
+        assertThat(en.format(1840.0)).isEqualTo("1.8 km")
+        assertThat(en.format(12_400.0)).isEqualTo("12.4 km")
+        assertThat(en.format(123_456.0)).isEqualTo("123 km")
+        assertThat(en.formatAccuracy(2500.0)).isEqualTo("\u00B13 km")
+    }
+
+    @Test
+    fun negativeKilometersKeepTheirSign() {
+        assertThat(en.formatSigned(-1500.0)).isEqualTo("-1.5 km")
+        assertThat(en.formatSigned(2500.0)).isEqualTo("+2.5 km")
+    }
+
+    @Test
+    fun scaleLengthsHaveNoTrailingZerosAndNeverFiveDigitMeters() {
+        assertThat(en.formatScale(0.2)).isEqualTo("0.2 m")
+        assertThat(en.formatScale(1.0)).isEqualTo("1 m")
+        assertThat(en.formatScale(50.0)).isEqualTo("50 m")
+        assertThat(en.formatScale(500.0)).isEqualTo("500 m")
+        assertThat(en.formatScale(1000.0)).isEqualTo("1 km")
+        assertThat(en.formatScale(2000.0)).isEqualTo("2 km")
+        assertThat(en.formatScale(2_000_000.0)).isEqualTo("2000 km")
+        assertThat(en.formatScale(5000.0)).isEqualTo("5 km")
+    }
+
+    @Test
+    fun scaleOfInvalidInputIsADash() {
+        assertThat(en.formatScale(0.0)).isEqualTo("-")
+        assertThat(en.formatScale(Double.NaN)).isEqualTo("-")
+    }
+
+    @Test
+    fun scaleUsesTheLocaleDecimalSeparator() {
+        val id = UnitFormatter(LengthUnit.METERS, Locale.forLanguageTag("id-ID"))
+        assertThat(id.formatScale(0.5)).isEqualTo("0,5 m")
     }
 }
 

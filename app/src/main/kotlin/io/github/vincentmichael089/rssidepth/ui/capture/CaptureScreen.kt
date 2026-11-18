@@ -72,6 +72,7 @@ fun CaptureScreen(
     selectedDeviceId: Int? = null,
     onSelectDevice: (Int?) -> Unit = {},
     mapPane: (@Composable (Modifier, Boolean) -> Unit)? = null,
+    mapSettings: (@Composable () -> Unit)? = null,
 ) {
     var showGuide by rememberSaveable { mutableStateOf(false) }
     Scaffold(
@@ -89,7 +90,7 @@ fun CaptureScreen(
         },
     ) { padding ->
         val controls: @Composable (Modifier) -> Unit = { m ->
-            Controls(state, permissionDenied, onCapture, onToggleKnown, onEvent, selectedDeviceId, onSelectDevice, m)
+            Controls(state, permissionDenied, onCapture, onToggleKnown, onEvent, selectedDeviceId, onSelectDevice, mapSettings, m)
         }
         Column(Modifier.padding(padding)) {
             GpsChip(state.gps, onEnableGps, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
@@ -118,6 +119,7 @@ private fun Controls(
     onEvent: (UiEvent) -> Unit,
     selectedDeviceId: Int?,
     onSelectDevice: (Int?) -> Unit,
+    mapSettings: (@Composable () -> Unit)?,
     modifier: Modifier,
 ) {
     Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -138,6 +140,7 @@ private fun Controls(
             ) { Text(stringResource(R.string.action_reset)) }
         }
         state.result?.let { ResultCard(it, selectedDeviceId, onSelectDevice) }
+        mapSettings?.invoke()
         KnownDevicesToggle(state.knownDevicesOptIn, onToggleKnown)
     }
 }

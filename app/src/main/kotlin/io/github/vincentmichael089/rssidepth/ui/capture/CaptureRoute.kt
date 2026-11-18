@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -16,7 +17,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.vincentmichael089.rssidepth.R
+import io.github.vincentmichael089.rssidepth.ui.map.MapHandle
 import io.github.vincentmichael089.rssidepth.ui.map.MapPane
+import io.github.vincentmichael089.rssidepth.ui.map.MapSettings
 
 /** Actions that may need a runtime permission first. Saved as ints across rotation. */
 private const val NO_ACTION = -1
@@ -40,6 +43,7 @@ fun CaptureRoute(
     var showReason by rememberSaveable { mutableStateOf(false) }
     var denied by rememberSaveable { mutableStateOf(false) }
     var selectedDevice by rememberSaveable { mutableStateOf<Int?>(null) }
+    val mapHandle = remember { MapHandle() }
 
     fun perform(action: Int) {
         when (action) {
@@ -98,7 +102,10 @@ fun CaptureRoute(
         selectedDeviceId = selectedDevice,
         onSelectDevice = { selectedDevice = it },
         mapPane = if (showMap) { m, fill ->
-            MapPane(state, selectedDevice, { selectedDevice = it }, viewModel::onEvent, fill, m)
+            MapPane(state, mapHandle, selectedDevice, { selectedDevice = it }, viewModel::onEvent, fill, m)
+        } else null,
+        mapSettings = if (showMap) {
+            { MapSettings(state.offlineMode, mapHandle, { viewModel.onEvent(UiEvent.SetOfflineMode(it)) }) }
         } else null,
     )
 

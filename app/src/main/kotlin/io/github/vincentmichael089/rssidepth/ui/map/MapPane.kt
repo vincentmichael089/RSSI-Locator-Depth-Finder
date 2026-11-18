@@ -6,7 +6,11 @@ import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -24,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,7 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
@@ -65,15 +71,38 @@ import java.io.File
 import org.osmdroid.util.GeoPoint as OsmGeoPoint
 
 private val MapButtonSize = 56.dp
-private const val DEFAULT_ZOOM = 2.0
+private val MapHeightCompact = 320.dp
+
+/** Smallest map that still fits north arrow, zoom buttons and the scale bar without touching. */
+private val MapHeightMin = 250.dp
+
+/** Before anything is known: a world view (zoom 3) with an explanatory hint on top of it. */
+private const val DEFAULT_ZOOM = 3.0
+private const val GPS_ZOOM = 17.0
 private const val CAPTURE_ZOOM = 18.0
 
-private sealed interface SaveStatus {
+sealed interface SaveStatus {
     data object Idle : SaveStatus
     data class Saving(val percent: Int) : SaveStatus
     data object Done : SaveStatus
     data object Failed : SaveStatus
     data object TooLarge : SaveStatus
+}
+
+/**
+ * Connects the map to the controls: the map registers its view here and the "Save this area"
+ * button in the controls pane uses it. Keeps the map pane free of buttons, so nothing can overlap.
+ */
+@Stable
+class MapHandle {
+    internal var mapView: MapView? = null
+    var saveStatus by mutableStateOf<SaveStatus>(SaveStatus.Idle)
+        private set
+
+    fun saveArea(context: Context) {
+        val view = mapView
+        if (view == null) saveStatus = SaveStatus.Failed else saveArea(context, view) { saveStatus = it }
+    }
 }
 
 private var osmdroidConfigured = false
@@ -97,13 +126,17 @@ internal fun configureOsmdroid(context: Context) {
 }
 
 /**
- * Map with the result overlay. [fillHeight] true: the map takes the remaining height (side-by-side
- * layouts); false: a fixed comfortable height (compact layouts, inside a scrolling column).
+ * The map and the things drawn over it, each in its own corner so they cannot collide:
+ * north arrow top-right, position text top-left, zoom buttons middle-right (below the arrow), scale bar above the
+ * attribution at the bottom (both drawn by the map). The legend sits below the map, not on it.
+ * [fillHeight] true: the map takes the remaining height (side-by-side layouts); false: a fixed
+ * height (compact layouts, inside a scrolling column).
  */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
 fun MapPane(
     state: UiState,
+    handle: MapHandle,
     selectedDeviceId: Int?,
     onSelectDevice: (Int?) -> Unit,
     onEvent: (UiEvent) -> Unit,
@@ -118,7 +151,6 @@ fun MapPane(
     var viewport by rememberSaveable { mutableStateOf(doubleArrayOf(0.0, 0.0, DEFAULT_ZOOM)) }
     var centeredOn by rememberSaveable { mutableStateOf(doubleArrayOf()) }
     var expanded by rememberSaveable { mutableStateOf(intArrayOf()) }
-    var saveStatus by remember { mutableStateOf<SaveStatus>(SaveStatus.Idle) }
 
     val mapView = remember {
         configureOsmdroid(context)
@@ -161,6 +193,7 @@ fun MapPane(
             onExpandedChange = { expanded = it.toIntArray() },
         ).also { mapView.overlays.add(it) }
     }
+    handle.mapView = mapView
 
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -173,6 +206,7 @@ fun MapPane(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            if (handle.mapView === mapView) handle.mapView = null
             mapView.onDetach()
         }
     }
@@ -180,67 +214,113 @@ fun MapPane(
     LifecycleEventEffect(Lifecycle.Event.ON_START) { onEvent(UiEvent.SetCompassActive(true)) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onEvent(UiEvent.SetCompassActive(false)) }
 
-    // Centre once on P1 when it is first known.
+    // Centre on P1 once it is known; before that on the first GPS position, once.
     val p1 = state.points[0].position
-    LaunchedEffect(p1) {
-        if (p1 != null && !(centeredOn.size == 2 && centeredOn[0] == p1.latitude && centeredOn[1] == p1.longitude)) {
-            centeredOn = doubleArrayOf(p1.latitude, p1.longitude)
-            mapView.controller.setZoom(CAPTURE_ZOOM)
-            mapView.controller.setCenter(OsmGeoPoint(p1.latitude, p1.longitude))
+    val target: GeoPoint? = p1 ?: state.firstFixPosition
+    LaunchedEffect(target) {
+        if (target != null && !(centeredOn.size == 2 && centeredOn[0] == target.latitude && centeredOn[1] == target.longitude)) {
+            centeredOn = doubleArrayOf(target.latitude, target.longitude)
+            mapView.controller.setZoom(if (p1 != null) CAPTURE_ZOOM else GPS_ZOOM)
+            mapView.controller.setCenter(OsmGeoPoint(target.latitude, target.longitude))
         }
     }
 
     val located = state.result?.devices.orEmpty().filterIsInstance<DeviceOutcome.Located>()
     val selected = located.firstOrNull { it.id == selectedDeviceId }
 
+    MapPaneLayout(
+        state = state,
+        selected = selected,
+        hasTarget = target != null,
+        fillHeight = fillHeight,
+        modifier = modifier,
+        onZoomIn = { mapView.controller.zoomIn() },
+        onZoomOut = { mapView.controller.zoomOut() },
+    ) {
+        AndroidView(
+            factory = { mapView },
+            modifier = Modifier.matchParentSize(),
+            update = { view ->
+                overlay.triangle = state.result?.pointPositions?.map { OsmGeoPoint(it.latitude, it.longitude) }
+                    ?: state.points.mapNotNull { it.position }.takeIf { it.size == 3 }
+                        ?.map { OsmGeoPoint(it.latitude, it.longitude) }
+                    ?: emptyList()
+                overlay.devices = located.map {
+                    MapDevice(it.id, it.isKnown, fmt.format(it.depthMeters), OsmGeoPoint(it.position.latitude, it.position.longitude))
+                }
+                overlay.selectedId = selectedDeviceId
+                overlay.expandedIds = expanded.toSet()
+                overlay.showGrid = state.offlineMode
+                view.setUseDataConnection(!state.offlineMode)
+                view.invalidate()
+            },
+        )
+    }
+}
+
+/**
+ * Layout of the map pane, separate from osmdroid so screenshot tests can use it with a stand-in
+ * map. Corners: north arrow top-right, hint or selected position top-left, zoom buttons
+ * middle-left. The map itself draws the scale bar (above the attribution) at the bottom.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MapPaneLayout(
+    state: UiState,
+    selected: DeviceOutcome.Located?,
+    hasTarget: Boolean,
+    fillHeight: Boolean,
+    modifier: Modifier,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+    mapContent: @Composable BoxScope.() -> Unit,
+) {
+    val fmt = LocalUnitFormatter.current
     Column(modifier) {
         Box(
-            if (fillHeight) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().height(320.dp),
+            (if (fillHeight) Modifier.weight(1f).fillMaxWidth().heightIn(min = MapHeightMin) else Modifier.fillMaxWidth().height(MapHeightCompact))
+                .clipToBounds(),
         ) {
-            AndroidView(
-                factory = { mapView },
-                modifier = Modifier.matchParentSize(),
-                update = { view ->
-                    overlay.triangle = state.result?.pointPositions?.map { OsmGeoPoint(it.latitude, it.longitude) }
-                        ?: state.points.mapNotNull { it.position }.takeIf { it.size == 3 }
-                            ?.map { OsmGeoPoint(it.latitude, it.longitude) }
-                        ?: emptyList()
-                    overlay.devices = located.map {
-                        MapDevice(it.id, it.isKnown, fmt.format(it.depthMeters), OsmGeoPoint(it.position.latitude, it.position.longitude))
-                    }
-                    overlay.selectedId = selectedDeviceId
-                    overlay.expandedIds = expanded.toSet()
-                    overlay.showGrid = state.offlineMode
-                    view.setUseDataConnection(!state.offlineMode)
-                    view.invalidate()
-                },
-            )
+            mapContent()
             NorthArrow(state.headingDegrees, Modifier.align(Alignment.TopEnd).padding(8.dp))
-            Column(Modifier.align(Alignment.CenterStart).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ZoomButton("+", stringResource(R.string.map_zoom_in)) { mapView.controller.zoomIn() }
-                ZoomButton("−", stringResource(R.string.map_zoom_out)) { mapView.controller.zoomOut() }
+            Column(Modifier.align(Alignment.CenterEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ZoomButton("+", stringResource(R.string.map_zoom_in), onZoomIn)
+                ZoomButton("\u2212", stringResource(R.string.map_zoom_out), onZoomOut)
             }
-            Legend(Modifier.align(Alignment.BottomEnd).padding(8.dp))
-            selected?.let {
+            // Top-left: the selected position, or the hint while nothing is known yet.
+            val topLeft: String? = when {
+                selected != null -> stringResource(
+                    R.string.result_position,
+                    fmt.formatLatLon(selected.position.latitude, selected.position.longitude),
+                )
+                !hasTarget -> stringResource(R.string.map_hint)
+                else -> null
+            }
+            topLeft?.let {
                 Surface(
-                    Modifier.align(Alignment.TopStart).padding(8.dp),
+                    Modifier.align(Alignment.TopStart).padding(top = 8.dp, start = 8.dp, end = 64.dp),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                     shape = MaterialTheme.shapes.small,
-                ) {
-                    Text(
-                        stringResource(R.string.result_position, fmt.formatLatLon(it.position.latitude, it.position.longitude)),
-                        Modifier.padding(8.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
+                ) { Text(it, Modifier.padding(8.dp), style = MaterialTheme.typography.bodyMedium) }
             }
         }
-        MapControls(
-            offline = state.offlineMode,
-            status = saveStatus,
-            onOffline = { onEvent(UiEvent.SetOfflineMode(it)) },
-            onSave = { saveArea(context, mapView) { saveStatus = it } },
-        )
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            LegendItem(isKnown = true, text = stringResource(R.string.legend_known))
+            LegendItem(isKnown = false, text = stringResource(R.string.legend_unknown))
+        }
+    }
+}
+
+@Composable
+private fun LegendItem(isKnown: Boolean, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        DeviceDot(isKnown = isKnown)
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -249,7 +329,7 @@ private fun ZoomButton(symbol: String, description: String, onClick: () -> Unit)
     FilledTonalButton(
         onClick = onClick,
         modifier = Modifier.size(MapButtonSize).semantics { contentDescription = description },
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+        contentPadding = PaddingValues(0.dp),
     ) { Text(symbol, style = MaterialTheme.typography.titleLarge) }
 }
 
@@ -279,53 +359,43 @@ private fun NorthArrow(headingDegrees: Float?, modifier: Modifier) {
     }
 }
 
+/** Offline switch with a visible label, and "Save this area". Lives in the controls, not on the map. */
 @Composable
-private fun Legend(modifier: Modifier) {
-    Surface(
-        modifier,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-        shape = MaterialTheme.shapes.small,
-    ) {
-        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                DeviceDot(isKnown = true)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.legend_known), style = MaterialTheme.typography.bodySmall)
+fun MapSettings(
+    offline: Boolean,
+    handle: MapHandle,
+    onOffline: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val status = handle.saveStatus
+    Card(modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = MapButtonSize),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.map_offline_mode), style = MaterialTheme.typography.titleMedium)
+                    if (offline) Text(stringResource(R.string.map_offline_note), style = MaterialTheme.typography.bodyMedium)
+                }
+                Switch(checked = offline, onCheckedChange = onOffline)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                DeviceDot(isKnown = false)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.legend_unknown), style = MaterialTheme.typography.bodySmall)
+            Button(
+                onClick = { handle.saveArea(context) },
+                enabled = !offline && status !is SaveStatus.Saving,
+                modifier = Modifier.fillMaxWidth().heightIn(min = MapButtonSize),
+            ) { Text(stringResource(R.string.map_save_area)) }
+            val text = when (status) {
+                SaveStatus.Idle -> null
+                is SaveStatus.Saving -> stringResource(R.string.map_saving, status.percent)
+                SaveStatus.Done -> stringResource(R.string.map_saved)
+                SaveStatus.Failed -> stringResource(R.string.map_save_failed)
+                SaveStatus.TooLarge -> stringResource(R.string.map_save_too_large)
             }
+            text?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
-    }
-}
-
-@Composable
-private fun MapControls(offline: Boolean, status: SaveStatus, onOffline: (Boolean) -> Unit, onSave: () -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = MapButtonSize),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(stringResource(R.string.map_offline_mode), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Switch(checked = offline, onCheckedChange = onOffline)
-        }
-        Button(
-            onClick = onSave,
-            enabled = !offline && status !is SaveStatus.Saving,
-            modifier = Modifier.fillMaxWidth().heightIn(min = MapButtonSize),
-        ) { Text(stringResource(R.string.map_save_area)) }
-        val text = when (status) {
-            SaveStatus.Idle -> null
-            is SaveStatus.Saving -> stringResource(R.string.map_saving, status.percent)
-            SaveStatus.Done -> stringResource(R.string.map_saved)
-            SaveStatus.Failed -> stringResource(R.string.map_save_failed)
-            SaveStatus.TooLarge -> stringResource(R.string.map_save_too_large)
-        }
-        text?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        if (offline) Text(stringResource(R.string.map_offline_note), style = MaterialTheme.typography.bodyMedium)
     }
 }
 

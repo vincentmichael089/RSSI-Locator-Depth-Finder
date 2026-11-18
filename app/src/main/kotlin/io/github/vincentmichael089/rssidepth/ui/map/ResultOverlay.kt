@@ -114,7 +114,7 @@ class ResultOverlay(
         while (x < osmv.width) { c.drawLine(x, 0f, x, osmv.height.toFloat(), gridPaint); x += stepPx }
         var y = ((o.y % stepPx) + stepPx) % stepPx
         while (y < osmv.height) { c.drawLine(0f, y, osmv.width.toFloat(), y, gridPaint); y += stepPx }
-        label(c, formatter.format(step, 0), dp(8f), dp(20f))
+        label(c, formatter.formatScale(step), dp(8f), dp(20f))
     }
 
     private fun drawScaleBar(c: Canvas, osmv: MapView, mpp: Double) {
@@ -122,14 +122,15 @@ class ResultOverlay(
         if (length <= 0) return
         val widthPx = (length / mpp).toFloat()
         val x0 = dp(12f)
-        val y = osmv.height - dp(28f)
+        // Above the attribution row (bottom edge), so the two never overlap.
+        val y = osmv.height - dp(56f)
         c.drawLine(x0, y, x0 + widthPx, y, haloPaint)
         c.drawLine(x0, y - dp(5f), x0, y + dp(5f), haloPaint)
         c.drawLine(x0 + widthPx, y - dp(5f), x0 + widthPx, y + dp(5f), haloPaint)
         c.drawLine(x0, y, x0 + widthPx, y, linePaint)
         c.drawLine(x0, y - dp(5f), x0, y + dp(5f), linePaint)
         c.drawLine(x0 + widthPx, y - dp(5f), x0 + widthPx, y + dp(5f), linePaint)
-        label(c, formatter.format(length, 0), x0, y - dp(10f))
+        label(c, formatter.formatScale(length), x0, y - dp(10f))
     }
 
     private fun label(c: Canvas, text: String, x: Float, y: Float) {

@@ -208,6 +208,7 @@ class CaptureViewModel(
                 calibration = it.calibration,
                 headingDegrees = it.headingDegrees,
                 gps = it.gps,
+                firstFixPosition = it.firstFixPosition,
             )
         }
         updateGps()
@@ -283,7 +284,12 @@ class CaptureViewModel(
                     lastFix = fix
                     lastFixAtMs = clock()
                     fixEvents.tryEmit(fix)
-                    _state.update { it.copy(gps = GpsStatus.Ready(fix.accuracyMeters)) }
+                    _state.update {
+                        it.copy(
+                            gps = GpsStatus.Ready(fix.accuracyMeters),
+                            firstFixPosition = it.firstFixPosition ?: fix.position,
+                        )
+                    }
                     staleJob?.cancel()
                     staleJob = viewModelScope.launch {
                         delay(config.staleFixMs)
