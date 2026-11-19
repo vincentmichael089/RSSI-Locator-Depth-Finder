@@ -65,8 +65,10 @@ Status: execution started 2026-11-16. Work milestone by milestone; stop and repo
 - The formula cannot tell above from below the triangle plane. Assume below and label it "depth (assumed below)".
 
 ## Map and screen
-- Online/offline hybrid via osmdroid: tiles cached while online, "Save this area" pre-downloads a small zone
-  (respect the OSM tile usage policy: small areas, proper user agent). Outside cached tiles, fall back to a meter grid.
+- Online/offline hybrid via osmdroid: tiles viewed while online are cached passively (about 200 MB).
+  NO bulk download or prefetch from tile.openstreetmap.org: the OSM tile policy forbids it and osmdroid throws
+  TileSourcePolicyException (it crashed the app once). Proper user agent required. Outside cached tiles, meter grid.
+  Full offline maps for a region: candidate Mapsforge offline files (pending user decision, new libraries).
 - "Offline mode" switch blocks all network access.
 - Screen: map or grid, north arrow from compass, scale bar, triangle P1-P2-P3, each device as a round dot
   labelled with its depth only (e.g. "1.8 m"). Two colours only: known (paired) device vs unknown device,
