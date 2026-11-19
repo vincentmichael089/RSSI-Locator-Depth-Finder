@@ -5,8 +5,8 @@ sealed interface PrimaryAction {
     /** Record point [pointIndex] (0-based). [again] is true when that point was recorded before. */
     data class Record(val pointIndex: Int, val again: Boolean) : PrimaryAction
 
-    /** A capture is running: the button is disabled and shows the seconds left. */
-    data class Recording(val pointIndex: Int, val secondsLeft: Int) : PrimaryAction
+    /** A capture is running: the button is not clickable and fills with [progress] (0..1) while showing the seconds left. */
+    data class Recording(val pointIndex: Int, val secondsLeft: Int, val progress: Float = 0f) : PrimaryAction
 
     /** Signal readings are done and the point waits for GPS: the button is disabled. */
     data class WaitingForGps(val pointIndex: Int) : PrimaryAction
@@ -25,7 +25,7 @@ sealed interface PrimaryAction {
 fun primaryAction(state: UiState): PrimaryAction {
     state.points.forEachIndexed { i, p ->
         when (p.status) {
-            PointStatus.CAPTURING -> return PrimaryAction.Recording(i, p.secondsLeft)
+            PointStatus.CAPTURING -> return PrimaryAction.Recording(i, p.secondsLeft, p.progress)
             PointStatus.WAITING_FOR_GPS -> return PrimaryAction.WaitingForGps(i)
             else -> Unit
         }

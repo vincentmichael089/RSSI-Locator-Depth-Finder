@@ -443,7 +443,10 @@ class CaptureViewModelTest {
         assertThat(vm.state.value.points[0].secondsLeft).isEqualTo(10)
         advanceTimeBy(3_100)
         assertThat(vm.state.value.points[0].secondsLeft).isEqualTo(7)
-        assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Recording(0, 7))
+        val action = primaryAction(vm.state.value) as PrimaryAction.Recording
+        assertThat(action.pointIndex).isEqualTo(0)
+        assertThat(action.secondsLeft).isEqualTo(7)
+        assertThat(action.progress).isWithin(0.02f).of(0.31f) // 3.1 s of 10 s
     }
 
     @Test

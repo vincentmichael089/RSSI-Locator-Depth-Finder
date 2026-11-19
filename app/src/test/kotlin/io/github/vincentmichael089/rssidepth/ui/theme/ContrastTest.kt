@@ -46,4 +46,20 @@ class ContrastTest {
             assertThat(contrast(blended, scheme.primary)).isAtLeast(3.0)
         }
     }
+
+    @Test
+    fun progressButtonTextIsReadableOnBothTheEmptyAndTheFilledPart() {
+        for (scheme in listOf(LightColors, DarkColors)) {
+            // Empty part (primary container) and filled part (primary), each with its own text colour.
+            assertThat(contrast(scheme.onPrimaryContainer, scheme.primaryContainer)).isAtLeast(4.5)
+            assertThat(contrast(scheme.onPrimary, scheme.primary)).isAtLeast(4.5)
+        }
+    }
+
+    @Test
+    fun theFilledPartStandsOutFromTheEmptyPart() {
+        for (scheme in listOf(LightColors, DarkColors)) {
+            assertThat(contrast(scheme.primary, scheme.primaryContainer)).isAtLeast(3.0)
+        }
+    }
 }

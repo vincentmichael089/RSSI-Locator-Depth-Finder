@@ -45,6 +45,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -286,23 +288,78 @@ private fun BottomBar(state: UiState, action: PrimaryAction, onCapture: (Int) ->
                     modifier = Modifier.weight(1f).heightIn(min = CaptureButtonMinHeight),
                 ) { Text(stringResource(R.string.action_reset), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             } else {
-                val (label, enabled, onClick) = when (action) {
-                    is PrimaryAction.Record -> Triple(
-                        stringResource(if (action.again) R.string.primary_record_again else R.string.primary_record, action.pointIndex + 1),
-                        true,
-                    ) { onCapture(action.pointIndex) }
-                    is PrimaryAction.Recording -> Triple(
-                        stringResource(R.string.primary_recording, action.pointIndex + 1, action.secondsLeft), false,
-                    ) {}
-                    is PrimaryAction.WaitingForGps -> Triple(stringResource(R.string.primary_waiting_gps), false) {}
-                    PrimaryAction.Done -> Triple("", false) {}
+                when (action) {
+                    is PrimaryAction.Record -> Button(
+                        onClick = { onCapture(action.pointIndex) },
+                        modifier = Modifier.weight(1f).heightIn(min = CaptureButtonMinHeight),
+                    ) {
+                        Text(
+                            stringResource(if (action.again) R.string.primary_record_again else R.string.primary_record, action.pointIndex + 1),
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    // Recording: the container fills left to right with the elapsed time.
+                    is PrimaryAction.Recording -> ProgressButton(
+                        stringResource(R.string.primary_recording, action.pointIndex + 1, action.secondsLeft),
+                        action.progress, Modifier.weight(1f),
+                    )
+                    // Waiting for GPS: a band sweeps across, no known end.
+                    is PrimaryAction.WaitingForGps -> ProgressButton(stringResource(R.string.primary_waiting_gps), null, Modifier.weight(1f))
+                    PrimaryAction.Done -> Unit
                 }
-                Button(
-                    onClick = onClick,
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f).heightIn(min = CaptureButtonMinHeight),
-                ) { Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             }
+        }
+    }
+}
+
+/**
+ * A button-shaped progress display, not clickable. The empty part uses the primary container with
+ * its own text colour and the filled part the primary colour with its text colour, so the label has
+ * at least 4.5:1 contrast over either (checked in ContrastTest), also in sunlight. [progress] 0..1
+ * fills from the left; null shows an indeterminate band that sweeps across.
+ */
+@Composable
+private fun ProgressButton(label: String, progress: Float?, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val (start, end) = if (progress != null) {
+        ProgressFill.determinate(progress)
+    } else {
+        val phase by androidx.compose.animation.core.rememberInfiniteTransition(label = "sweep").animateFloat(
+            initialValue = 0.25f,
+            targetValue = 1f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.LinearEasing),
+            ),
+            label = "sweepPhase",
+        )
+        ProgressFill.sweep(phase)
+    }
+    val fillShape = remember(start, end) {
+        object : androidx.compose.ui.graphics.Shape {
+            override fun createOutline(
+                size: androidx.compose.ui.geometry.Size,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                density: androidx.compose.ui.unit.Density,
+            ) = androidx.compose.ui.graphics.Outline.Rectangle(
+                androidx.compose.ui.geometry.Rect(size.width * start, 0f, size.width * end, size.height),
+            )
+        }
+    }
+    val textStyle = MaterialTheme.typography.titleMedium
+    Box(
+        modifier
+            .heightIn(min = CaptureButtonMinHeight)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(CaptureButtonMinHeight / 2))
+            .background(scheme.primaryContainer)
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                disabled()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = scheme.onPrimaryContainer, style = textStyle, fontWeight = FontWeight.Bold)
+        Box(Modifier.matchParentSize().clip(fillShape).background(scheme.primary), contentAlignment = Alignment.Center) {
+            Text(label, color = scheme.onPrimary, style = textStyle, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -19,6 +19,8 @@ object DeviceColors {
 internal val LightColors = lightColorScheme(
     primary = Color(0xFF00405F),
     onPrimary = Color.White,
+    primaryContainer = Color(0xFFCDE5F6),
+    onPrimaryContainer = Color(0xFF00202F),
     secondary = Color(0xFF3A4A55),
     error = Color(0xFF9B0000),
     background = Color.White,
@@ -30,6 +32,8 @@ internal val LightColors = lightColorScheme(
 internal val DarkColors = darkColorScheme(
     primary = Color(0xFF8FD0FF),
     onPrimary = Color.Black,
+    primaryContainer = Color(0xFF004B6F),
+    onPrimaryContainer = Color(0xFFCDE5FF),
     secondary = Color(0xFFC3D2DC),
     error = Color(0xFFFFB4AB),
     background = Color.Black,

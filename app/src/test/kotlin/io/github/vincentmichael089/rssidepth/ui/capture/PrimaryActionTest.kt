@@ -51,8 +51,8 @@ class PrimaryActionTest {
 
     @Test
     fun whileCapturingItShowsTheSecondsLeft() {
-        val recording = PointState(PointStatus.CAPTURING, secondsLeft = 7)
-        assertThat(primaryAction(state(captured, recording, empty))).isEqualTo(PrimaryAction.Recording(1, 7))
+        val recording = PointState(PointStatus.CAPTURING, progress = 0.3f, secondsLeft = 7)
+        assertThat(primaryAction(state(captured, recording, empty))).isEqualTo(PrimaryAction.Recording(1, 7, 0.3f))
     }
 
     @Test
@@ -70,6 +70,6 @@ class PrimaryActionTest {
     fun capturingTakesPriorityOverAResult() {
         val recording = PointState(PointStatus.CAPTURING, secondsLeft = 3)
         assertThat(primaryAction(state(recording, captured, captured, result = result)))
-            .isEqualTo(PrimaryAction.Recording(0, 3))
+            .isEqualTo(PrimaryAction.Recording(0, 3, 0f))
     }
 }
