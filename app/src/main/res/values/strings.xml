@@ -118,4 +118,5 @@
     <string name="compass_north_up_only">North arrow. The map is north-up.</string>
     <string name="compass_follow">North arrow. The map follows the compass heading. Tap for north-up.</string>
     <string name="map_cache_note">Map areas you view while online are kept for offline use. Before going into the field, open and zoom around the area while you still have internet.</string>
+    <string name="result_best_fit">Best fit of noisy readings</string>
 </resources>

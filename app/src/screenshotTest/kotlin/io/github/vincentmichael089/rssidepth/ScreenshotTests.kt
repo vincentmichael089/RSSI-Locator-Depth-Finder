@@ -113,8 +113,8 @@ private val resultState = UiState(
         pointPositions = listOf(GeoPoint(-6.2, 106.8), GeoPoint(-6.2, 106.80009), GeoPoint(-6.19993, 106.80003)),
         sidesMeters = Triple(10.0, 8.5, 11.0),
         devices = listOf(
-            DeviceOutcome.Located(1, true, 1.8, LocalPoint(4.0, 3.0), GeoPoint(-6.199973, 106.800036), -62.0),
-            DeviceOutcome.Located(2, false, 5.2, LocalPoint(8.0, 2.0), GeoPoint(-6.199982, 106.800072), -70.0),
+            DeviceOutcome.Located(1, true, 1.8, LocalPoint(4.0, 3.0), GeoPoint(-6.199973, 106.800036), -62.0, uncertaintyMeters = 0.3),
+            DeviceOutcome.Located(2, false, 5.2, LocalPoint(8.0, 2.0), GeoPoint(-6.199982, 106.800072), -70.0, uncertaintyMeters = 1.2, isBestFit = true),
             DeviceOutcome.Unresolved(3, false, DeviceFailure.MissingAtPoints(listOf(2))),
             DeviceOutcome.Unresolved(4, false, DeviceFailure.Geometry(TetrahedronError.InconsistentEdges)),
         ),
@@ -128,6 +128,7 @@ private val manyDevicesState = resultState.let { base ->
     val located = depths.mapIndexed { i, d ->
         DeviceOutcome.Located(
             i + 1, i == 2, d, LocalPoint(1.0 + i, 2.0), GeoPoint(-6.19998 - i * 1e-6, 106.80001 + i * 1e-6), -60.0 - i,
+            uncertaintyMeters = 0.2 + i * 0.1, isBestFit = i % 3 == 1,
         )
     }
     val failed = listOf(

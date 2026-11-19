@@ -372,9 +372,12 @@ private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -
                         )
                     }
                     Text(
-                        stringResource(R.string.result_depth, fmt.format(d.depthMeters)),
+                        stringResource(R.string.result_depth, fmt.formatWithUncertainty(d.depthMeters, d.uncertaintyMeters)),
                         style = MaterialTheme.typography.titleLarge,
                     )
+                    if (d.isBestFit) {
+                        Text(stringResource(R.string.result_best_fit), style = MaterialTheme.typography.bodySmall)
+                    }
                     if (selected) {
                         Text(
                             stringResource(R.string.result_position, fmt.formatLatLon(d.position.latitude, d.position.longitude)),

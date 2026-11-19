@@ -140,3 +140,37 @@ class CoordinateFormatTest {
         assertThat(f.formatLatLon(-6.2, 106.8)).isEqualTo("-6.200000, 106.800000")
     }
 }
+
+class UncertaintyFormatTest {
+    private val en = UnitFormatter(LengthUnit.METERS, Locale.US)
+
+    @Test
+    fun showsValueWithOneDecimalUncertainty() {
+        assertThat(en.formatWithUncertainty(3.2, 0.8)).isEqualTo("3.2 m \u00B1 0.8")
+        assertThat(en.formatWithUncertainty(1.84, 0.26)).isEqualTo("1.8 m \u00B1 0.3")
+    }
+
+    @Test
+    fun usesTheLocaleSeparatorForBothNumbers() {
+        val id = UnitFormatter(LengthUnit.METERS, Locale.forLanguageTag("id-ID"))
+        assertThat(id.formatWithUncertainty(3.2, 0.8)).isEqualTo("3,2 m \u00B1 0,8")
+    }
+
+    @Test
+    fun omitsAnUncertaintyThatRoundsToZeroOrIsInvalid() {
+        assertThat(en.formatWithUncertainty(3.2, 0.04)).isEqualTo("3.2 m")
+        assertThat(en.formatWithUncertainty(3.2, 0.0)).isEqualTo("3.2 m")
+        assertThat(en.formatWithUncertainty(3.2, Double.NaN)).isEqualTo("3.2 m")
+        assertThat(en.formatWithUncertainty(Double.NaN, 1.0)).isEqualTo("-")
+    }
+
+    @Test
+    fun largeValuesFallBackToThePlainValue() {
+        assertThat(en.formatWithUncertainty(2500.0, 300.0)).isEqualTo("2.5 km")
+    }
+
+    @Test
+    fun negativeValuesKeepTheirSign() {
+        assertThat(en.formatWithUncertainty(-0.6, 0.5)).isEqualTo("-0.6 m \u00B1 0.5")
+    }
+}

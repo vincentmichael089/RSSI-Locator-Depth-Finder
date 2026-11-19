@@ -23,6 +23,18 @@ class UnitFormatter(
     /** "+1.0 m", "-0.5 m", "0.0 m" (never "-0.0"): for height offsets. */
     fun formatSigned(meters: Double, decimals: Int = 1): String = withUnit(meters, decimals, signed = true)
 
+    /**
+     * "3.2 m ± 0.8": a value with its uncertainty, one decimal each. The uncertainty is omitted
+     * when it rounds to zero, and the plain value is used from 1000 m up.
+     */
+    fun formatWithUncertainty(meters: Double, uncertaintyMeters: Double): String {
+        if (!meters.isFinite() || !uncertaintyMeters.isFinite()) return format(meters)
+        val unc = abs(uncertaintyMeters) / unit.metersPerUnit
+        val value = format(meters)
+        if (abs(meters) >= KM_THRESHOLD || roundTo(unc, 1) <= 0.0) return value
+        return value + " \u00B1 " + String.format(locale, "%.1f", unc)
+    }
+
     /** "+/-4 m" accuracy text. */
     fun formatAccuracy(meters: Double): String = "\u00B1" + format(meters, 0)
 
