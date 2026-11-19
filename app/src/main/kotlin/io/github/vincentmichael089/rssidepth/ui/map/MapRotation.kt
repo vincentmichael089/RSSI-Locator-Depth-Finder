@@ -54,6 +54,14 @@ object MapRotation {
     fun isManualRotation(current: Double, lastProgrammatic: Double, toleranceDegrees: Double = 1.5): Boolean =
         abs(shortestDelta(lastProgrammatic, current)) > toleranceDegrees
 
+    /**
+     * Rotation to apply before drawing text so that it reads upright. On the rotated map canvas text
+     * must be turned back by the map orientation; in screen space (scale bar, attribution) the canvas
+     * is already upright, so any extra turn would tilt the text.
+     */
+    fun textCompensation(inScreenSpace: Boolean, mapOrientation: Float): Float =
+        if (inScreenSpace) 0f else -mapOrientation
+
     /** Rotates the vector (x, y) clockwise by [degrees] in screen coordinates (y points down). */
     fun rotateVector(x: Float, y: Float, degrees: Float): Pair<Float, Float> {
         val r = Math.toRadians(degrees.toDouble())

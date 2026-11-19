@@ -86,6 +86,9 @@ class ResultOverlay(
     private var orientation = 0f
     private var lastReported = Float.NaN
 
+    /** True while drawing the screen-space furniture (scale bar, attribution): no text compensation then. */
+    private var inScreenSpace = false
+
     override fun draw(c: Canvas, osmv: MapView, shadow: Boolean) {
         if (shadow) return
         val proj = osmv.projection
@@ -150,9 +153,11 @@ class ResultOverlay(
         // Scale bar, grid scale and attribution are screen furniture: draw them upright.
         c.save()
         c.concat(proj.invertedScaleRotateCanvasMatrix)
+        inScreenSpace = true
         if (metersPerPixel > 0) drawScaleBar(c, osmv, metersPerPixel)
         gridStep?.let { label(c, formatter.formatScale(it), dp(8f), dp(20f)) }
         drawAttribution(c, osmv)
+        inScreenSpace = false
         c.restore()
     }
 
@@ -247,7 +252,7 @@ class ResultOverlay(
 
     private fun labelUpright(c: Canvas, text: String, x: Float, y: Float, pivotX: Float, pivotY: Float) {
         c.save()
-        c.rotate(-orientation, pivotX, pivotY)
+        c.rotate(MapRotation.textCompensation(inScreenSpace, orientation), pivotX, pivotY)
         c.drawText(text, x, y, textHalo)
         c.drawText(text, x, y, textPaint)
         c.restore()

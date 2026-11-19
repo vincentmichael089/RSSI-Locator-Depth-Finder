@@ -114,4 +114,14 @@ class MapRotationTest {
     fun smootherRejectsAnInvalidAlpha() {
         HeadingSmoother(alpha = 0.0)
     }
+
+    @Test
+    fun textOnTheRotatedCanvasIsTurnedBackButScreenSpaceTextIsNot() {
+        // Map turned 40 degrees: labels on the map canvas are turned back by 40.
+        assertThat(MapRotation.textCompensation(inScreenSpace = false, mapOrientation = 40f)).isEqualTo(-40f)
+        // The scale bar is drawn in screen space: any compensation would tilt it by -40 degrees.
+        assertThat(MapRotation.textCompensation(inScreenSpace = true, mapOrientation = 40f)).isEqualTo(0f)
+        assertThat(MapRotation.textCompensation(inScreenSpace = true, mapOrientation = 275f)).isEqualTo(0f)
+        assertThat(MapRotation.textCompensation(inScreenSpace = false, mapOrientation = 0f)).isEqualTo(-0f)
+    }
 }
