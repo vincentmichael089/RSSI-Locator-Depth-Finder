@@ -128,5 +128,7 @@ Status: execution started 2026-11-16. Work milestone by milestone; stop and repo
   must only touch the formatter, the parser and a settings toggle. No `"m"` string literals scattered in UI code.
 
 ## Backlog (out of scope)
+- Height offset per point: hidden from the UI on 2026-11-19 (user decision: GPS/RSSI noise dwarfs it).
+  Domain support stays (offset defaults to 0, tests kept). Re-enable if very uneven rubble (2 m+) matters.
 - Units setting: meters / feet (see Units).
 - Hot/cold mode: single signal meter to find one device by walking closer (e.g. lost earphones).
