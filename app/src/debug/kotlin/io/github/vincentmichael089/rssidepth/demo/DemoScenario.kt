@@ -20,7 +20,7 @@ data class DemoTarget(
 )
 
 /**
- * The simulated world: P1 at the base position, P2 about 8 m east, P3 about 8 m north, three
+ * The simulated world: P1 at the base position, P2 about 15 m east, P3 about 15 m north, three
  * targets at 1.5, 3.0 and 5.0 m depth plus two transient devices. Pure and seeded, so tests are
  * repeatable. RSSI comes from the true 3D distance through the app's own model, plus Gaussian
  * noise of [sigmaDb] dB.
@@ -35,8 +35,8 @@ class DemoScenario(
 ) {
     private val rng = Random(seed)
 
-    /** The three standing spots in the local frame (small fixed offsets, "about 8 m"). */
-    val spots = listOf(LocalPoint(0.0, 0.0), LocalPoint(8.2, 0.4), LocalPoint(-0.3, 7.7))
+    /** The three standing spots in the local frame (small fixed offsets, "about 15 m"). */
+    val spots = listOf(LocalPoint(0.0, 0.0), LocalPoint(15.4, 0.6), LocalPoint(-0.5, 14.8))
 
     val targets = listOf(
         DemoTarget("demo-a", 3.0, 2.5, 1.5, isKnown = true, visibleAtPoints = setOf(0, 1, 2)),
