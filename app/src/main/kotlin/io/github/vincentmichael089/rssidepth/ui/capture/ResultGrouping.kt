@@ -24,6 +24,7 @@ fun groupFailures(unresolved: List<DeviceOutcome.Unresolved>): List<FailureGroup
 
 private fun sortKey(f: DeviceFailure): String = when (f) {
     is DeviceFailure.MissingAtPoints -> "0" + f.points.joinToString("")
+    DeviceFailure.Impossible -> "2"
     is DeviceFailure.Geometry -> "1" + when (f.error) {
         is TetrahedronError.InvalidInput -> "a"
         TetrahedronError.TriangleInequalityViolated -> "b"

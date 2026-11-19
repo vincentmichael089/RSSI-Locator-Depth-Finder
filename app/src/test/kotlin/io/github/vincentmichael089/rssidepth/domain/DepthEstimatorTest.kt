@@ -129,7 +129,8 @@ class DepthEstimatorTest { // flat ground; also the regression baseline for the 
             CapturedPoint(AggregatedFix(projection.toGeo(it), 1.0, 5), mapOf("a" to -40.0))
         }
         val a = estimator().estimate(points[0], points[1], points[2]).estimates.single() as DeviceEstimate.Failed
-        assertThat(a.failure).isEqualTo(DeviceFailure.Geometry(TetrahedronError.InconsistentEdges))
+        // Clearly impossible, so even the best-fit fallback refuses it.
+        assertThat(a.failure).isEqualTo(DeviceFailure.Impossible)
     }
 
     @Test

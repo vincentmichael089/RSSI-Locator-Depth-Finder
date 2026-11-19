@@ -6,6 +6,7 @@ import io.github.vincentmichael089.rssidepth.domain.AggregatedFix
 import io.github.vincentmichael089.rssidepth.domain.CapturedPoint
 import io.github.vincentmichael089.rssidepth.domain.DepthEstimator
 import io.github.vincentmichael089.rssidepth.domain.DeviceEstimate
+import io.github.vincentmichael089.rssidepth.domain.EstimateQuality
 import io.github.vincentmichael089.rssidepth.domain.GpsFix
 import io.github.vincentmichael089.rssidepth.domain.ReadingAggregator
 import io.github.vincentmichael089.rssidepth.domain.RssiDistanceModel
@@ -254,6 +255,8 @@ class CaptureViewModel(
         val located = report.estimates.filterIsInstance<DeviceEstimate.Estimated>().map { e ->
             DeviceOutcome.Located(
                 0, e.deviceKey in knownKeys, e.depthMeters, e.local, e.position, signals[e.deviceKey] ?: -100.0,
+                uncertaintyMeters = e.quality.uncertaintyMeters,
+                isBestFit = e.quality is EstimateQuality.BestFit,
             )
         }
         val failed = report.estimates.filterIsInstance<DeviceEstimate.Failed>()

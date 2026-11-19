@@ -95,6 +95,10 @@ sealed interface DeviceOutcome {
         val position: GeoPoint,
         /** Strongest median RSSI (dBm) over the three points: a tie-breaker when sorting. */
         val signalDbm: Double,
+        /** About one standard deviation of the depth in meters (from RSSI noise). */
+        val uncertaintyMeters: Double = 0.0,
+        /** True when the depth is a least-squares best fit of noisy readings, not the exact solution. */
+        val isBestFit: Boolean = false,
     ) : DeviceOutcome
 
     data class Unresolved(

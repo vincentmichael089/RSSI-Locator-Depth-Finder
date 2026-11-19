@@ -88,6 +88,31 @@ class DemoModeTest {
     }
 
     @Test
+    fun manySeedsThroughTheDemoPathKeepSucceedingAndStayNearTheTruth() = runTest {
+        val seeds = 100
+        val truth = mapOf("demo-a" to 1.5, "demo-b" to 3.0, "demo-c" to 5.0)
+        val located = truth.keys.associateWith { 0 }.toMutableMap()
+        var bestFit = 0
+        val errors = mutableListOf<Double>()
+        for (seed in 1..seeds) {
+            val s = runSession(sigmaDb = 2.0, jitter = 0.3, seed = seed.toLong())
+            for ((key, depth) in truth) {
+                val outcome = s.outcomes.getValue(key)
+                if (outcome is DeviceOutcome.Located) {
+                    located[key] = located.getValue(key) + 1
+                    if (outcome.isBestFit) bestFit++
+                    errors += abs(outcome.depthMeters - depth)
+                }
+            }
+        }
+        errors.sort()
+        val rates = located.mapValues { it.value.toDouble() / seeds }
+        println("STATS demo seeds=$seeds rates=$rates bestFit=$bestFit median=${"%.2f".format(errors[errors.size / 2])} p90=${"%.2f".format(errors[errors.size * 9 / 10])} max=${"%.2f".format(errors.last())}")
+        rates.values.forEach { assertThat(it).isAtLeast(DEMO_SUCCESS_RATE_BOUND) }
+        assertThat(errors[errors.size * 9 / 10]).isLessThan(DEMO_P90_ERROR_BOUND)
+    }
+
+    @Test
     fun theKnownDeviceIsMarkedKnownAndTheTransientsAreReportedHonestly() = runTest {
         val s = runSession(sigmaDb = 2.0, jitter = 0.3)
         assertThat(s.outcomes.getValue("demo-a").isKnown).isTrue()
@@ -141,6 +166,14 @@ class DemoModeTest {
     }
 
     private companion object {
+        /**
+         * Over 100 seeds through the real demo path (2 dB noise on every sample, medians of about 20,
+         * GPS jitter): all 300 located (25 via the best fit), median error 0.43 m, 90th percentile
+         * 1.50 m, worst 2.70 m. The bounds leave margin above those values.
+         */
+        const val DEMO_SUCCESS_RATE_BOUND = 0.95
+        const val DEMO_P90_ERROR_BOUND = 2.0
+
         /** Whole-dBm rounding only. Measured worst error 0.59 m (the shallow 1.5 m target). */
         const val DEPTH_TOLERANCE_NO_NOISE = 0.75
 

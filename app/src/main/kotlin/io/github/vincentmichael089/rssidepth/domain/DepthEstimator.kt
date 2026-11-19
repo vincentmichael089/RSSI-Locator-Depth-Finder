@@ -1,6 +1,8 @@
 package io.github.vincentmichael089.rssidepth.domain
 
+import kotlin.math.ln
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /** What was captured at one of the three points: an averaged fix and the median RSSI per device. */
@@ -25,6 +27,27 @@ sealed interface DeviceFailure {
 
     /** The geometry (triangle or measured distances) is not valid. */
     data class Geometry(val error: TetrahedronError) : DeviceFailure
+
+    /**
+     * The readings are clearly impossible: even the best-fit position leaves a residual far beyond
+     * what RSSI noise explains (or the fit did not converge).
+     */
+    data object Impossible : DeviceFailure
+}
+
+/** How a depth was obtained, and how far to trust it. */
+sealed interface EstimateQuality {
+    /** About one standard deviation of the depth in meters, from RSSI noise (see [DepthEstimator]). */
+    val uncertaintyMeters: Double
+
+    /** The six edges were consistent: the exact tetrahedron solution. */
+    data class Exact(override val uncertaintyMeters: Double) : EstimateQuality
+
+    /**
+     * The edges were not consistent (noise): a least-squares best fit. [uncertaintyMeters] combines
+     * the RSSI-noise propagation with the fit's [rmsResidualMeters].
+     */
+    data class BestFit(override val uncertaintyMeters: Double, val rmsResidualMeters: Double) : EstimateQuality
 }
 
 sealed interface DeviceEstimate {
@@ -44,6 +67,7 @@ sealed interface DeviceEstimate {
         val local: LocalPoint,
         val position: GeoPoint,
         val slantMeters: Triple<Double, Double, Double>,
+        val quality: EstimateQuality,
     ) : DeviceEstimate
 
     data class Failed(override val deviceKey: String, val failure: DeviceFailure) : DeviceEstimate
@@ -67,7 +91,20 @@ data class DepthReport(
  * tetrahedron core gives the distance h from their plane and the in-plane foot point; the apex
  * is the foot point plus h along the downward normal of that plane.
  */
-class DepthEstimator(private val rssiModel: RssiDistanceModel = RssiDistanceModel()) {
+class DepthEstimator(
+    private val rssiModel: RssiDistanceModel = RssiDistanceModel(),
+    /**
+     * Assumed standard deviation of one RSSI reading in dB. Deliberately conservative (2 dB): the
+     * app uses medians of many samples, which are better, but multipath under rubble is worse.
+     */
+    private val rssiSigmaDb: Double = DEFAULT_RSSI_SIGMA_DB,
+) {
+    /** Multiplicative distance change for a shift of one sigma in RSSI: d * f or d / f. */
+    private val sigmaFactor = 10.0.pow(rssiSigmaDb / (10.0 * rssiModel.pathLossExponent))
+
+    /** Relative standard deviation of a distance caused by [rssiSigmaDb]. */
+    private val relativeSigma = ln(10.0) / (10.0 * rssiModel.pathLossExponent) * rssiSigmaDb
+
 
     fun estimate(p1: CapturedPoint, p2: CapturedPoint, p3: CapturedPoint): DepthReport {
         val projection = LocalProjection(p1.fix.position)
@@ -110,23 +147,91 @@ class DepthEstimator(private val rssiModel: RssiDistanceModel = RssiDistanceMode
         }
         val (d1, d2, d3) = slants.map { it!! }
 
-        return when (val result = Tetrahedron.solve(s12, s13, s23, d1, d2, d3)) {
-            is TetrahedronResult.Failure ->
-                DeviceEstimate.Failed(key, DeviceFailure.Geometry(result.error))
+        val frame = Frame(v2, v3, s12, s13, s23)
+        val d = doubleArrayOf(d1, d2, d3)
+        val quality: EstimateQuality
+        val apex: Vec3
+        when (val result = Tetrahedron.solve(s12, s13, s23, d1, d2, d3)) {
             is TetrahedronResult.Success -> {
-                val g = result.geometry
-                val apex = apexOf(v2, v3, s12, s13, g)
-                val local = LocalPoint(apex.x, apex.y)
-                DeviceEstimate.Estimated(
-                    deviceKey = key,
-                    depthMeters = -apex.z,
-                    planeDistanceMeters = g.height,
-                    local = local,
-                    position = projection.toGeo(local),
-                    slantMeters = Triple(d1, d2, d3),
+                // Consistent edges: the exact result stays the primary path.
+                apex = apexOf(v2, v3, s12, s13, result.geometry)
+                quality = EstimateQuality.Exact(depthSigma(frame, d))
+            }
+            is TetrahedronResult.Failure -> {
+                if (!result.error.isNoiseLike()) {
+                    return DeviceEstimate.Failed(key, DeviceFailure.Geometry(result.error))
+                }
+                // Nearly consistent edges (noise): explicit least-squares fallback, never abs().
+                val fit = TrilaterationFit.fit(frame.points(), d.toList(), TrilaterationFit.defaultSeeds(frame.points(), d.toList()))
+                    ?: return DeviceEstimate.Failed(key, DeviceFailure.Impossible)
+                val limit = RESIDUAL_LIMIT_SIGMAS * sqrt(d.map { (it * relativeSigma) * (it * relativeSigma) }.average())
+                if (!fit.rmsResidualMeters.isFinite() || fit.rmsResidualMeters > limit) {
+                    return DeviceEstimate.Failed(key, DeviceFailure.Impossible)
+                }
+                apex = fit.point
+                val sigma = depthSigma(frame, d)
+                quality = EstimateQuality.BestFit(
+                    uncertaintyMeters = sqrt(sigma * sigma + fit.rmsResidualMeters * fit.rmsResidualMeters),
+                    rmsResidualMeters = fit.rmsResidualMeters,
                 )
             }
         }
+        val local = LocalPoint(apex.x, apex.y)
+        return DeviceEstimate.Estimated(
+            deviceKey = key,
+            depthMeters = 0.0 - apex.z, // not -apex.z: that would give -0.0
+            planeDistanceMeters = planeDistance(v2, v3, apex),
+            local = local,
+            position = projection.toGeo(local),
+            slantMeters = Triple(d1, d2, d3),
+            quality = quality,
+        )
+    }
+
+    private class Frame(val v2: Vec3, val v3: Vec3, val s12: Double, val s13: Double, val s23: Double) {
+        fun points() = listOf(Vec3(0.0, 0.0, 0.0), v2, v3)
+    }
+
+    /** Only these tetrahedron errors can come from noise; the others are real geometry problems. */
+    private fun TetrahedronError.isNoiseLike() =
+        this == TetrahedronError.InconsistentEdges || this is TetrahedronError.SlantShorterThanHeight
+
+    /** Exact apex when the edges are consistent, otherwise the best fit without a residual limit; null if neither. */
+    private fun solveApex(f: Frame, d: DoubleArray): Vec3? {
+        when (val r = Tetrahedron.solve(f.s12, f.s13, f.s23, d[0], d[1], d[2])) {
+            is TetrahedronResult.Success -> return apexOf(f.v2, f.v3, f.s12, f.s13, r.geometry)
+            is TetrahedronResult.Failure -> if (!r.error.isNoiseLike()) return null
+        }
+        val pts = f.points()
+        return TrilaterationFit.fit(pts, d.toList(), TrilaterationFit.defaultSeeds(pts, d.toList()))?.point
+    }
+
+    /**
+     * Standard deviation of the depth caused by RSSI noise, by propagation: each distance is moved
+     * by one sigma up and down (d * f, d / f), the whole solve is repeated, and the half-differences
+     * of the resulting depths are combined as a root sum of squares. Unlike a Jacobian covariance
+     * this stays finite when the device is almost in the base plane.
+     */
+    private fun depthSigma(f: Frame, d: DoubleArray): Double {
+        var sumSquares = 0.0
+        for (i in 0..2) {
+            val up = d.copyOf().also { it[i] *= sigmaFactor }
+            val down = d.copyOf().also { it[i] /= sigmaFactor }
+            val zUp = solveApex(f, up)?.z
+            val zDown = solveApex(f, down)?.z
+            if (zUp != null && zDown != null) {
+                val half = (zUp - zDown) / 2.0
+                sumSquares += half * half
+            }
+        }
+        return sqrt(sumSquares)
+    }
+
+    /** Distance of [x] from the plane through P1 (origin), P2 and P3. */
+    private fun planeDistance(v2: Vec3, v3: Vec3, x: Vec3): Double {
+        val n = v2.cross(v3)
+        val len = n.length()
+        return if (len < 1e-12) 0.0 else kotlin.math.abs(x.dot(n)) / len
     }
 
     /**
@@ -151,19 +256,16 @@ class DepthEstimator(private val rssiModel: RssiDistanceModel = RssiDistanceMode
         return foot + normal * g.height
     }
 
-    private data class Vec3(val x: Double, val y: Double, val z: Double) {
-        operator fun plus(o: Vec3) = Vec3(x + o.x, y + o.y, z + o.z)
-        operator fun minus(o: Vec3) = Vec3(x - o.x, y - o.y, z - o.z)
-        operator fun times(k: Double) = Vec3(x * k, y * k, z * k)
-        operator fun div(k: Double) = Vec3(x / k, y / k, z / k)
-        fun dot(o: Vec3) = x * o.x + y * o.y + z * o.z
-        fun cross(o: Vec3) = Vec3(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x)
-        fun length() = sqrt(dot(this))
-        fun distanceTo(o: Vec3) = (this - o).length()
-    }
-
     companion object {
         /** GPS is "poor" when worst accuracy times this ratio reaches the shortest triangle side. */
         const val GPS_POOR_ACCURACY_RATIO = 4.0
+
+        const val DEFAULT_RSSI_SIGMA_DB = 2.0
+
+        /**
+         * A best fit is rejected when its RMS residual exceeds this many standard deviations of the
+         * assumed RSSI noise (expressed in meters): then the readings are clearly impossible.
+         */
+        const val RESIDUAL_LIMIT_SIGMAS = 3.0
     }
 }

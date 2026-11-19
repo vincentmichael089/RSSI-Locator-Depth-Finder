@@ -412,7 +412,7 @@ private fun failureGroupText(g: FailureGroup): String {
     val base = when (val f = g.failure) {
         is DeviceFailure.MissingAtPoints ->
             pluralStringResource(R.plurals.result_group_missing, g.count, g.count, f.points.joinToString(", "))
-        is DeviceFailure.Geometry -> pluralStringResource(R.plurals.result_group_geometry, g.count, g.count)
+        is DeviceFailure.Geometry, DeviceFailure.Impossible -> pluralStringResource(R.plurals.result_group_geometry, g.count, g.count)
     }
     return if (g.knownCount > 0) base + " " + stringResource(R.string.result_group_known, g.knownCount) else base
 }
