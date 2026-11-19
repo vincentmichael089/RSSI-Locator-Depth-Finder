@@ -16,7 +16,7 @@ object DeviceColors {
     val Unknown = Color(0xFFE69F00)
 }
 
-private val LightColors = lightColorScheme(
+internal val LightColors = lightColorScheme(
     primary = Color(0xFF00405F),
     onPrimary = Color.White,
     secondary = Color(0xFF3A4A55),
@@ -27,7 +27,7 @@ private val LightColors = lightColorScheme(
     onSurface = Color.Black,
 )
 
-private val DarkColors = darkColorScheme(
+internal val DarkColors = darkColorScheme(
     primary = Color(0xFF8FD0FF),
     onPrimary = Color.Black,
     secondary = Color(0xFFC3D2DC),

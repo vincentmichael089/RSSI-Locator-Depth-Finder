@@ -329,16 +329,16 @@ private fun CompassStates(dark: Boolean) {
             androidx.compose.foundation.layout.Row(
                 Modifier.padding(16.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
             ) {
-                CompassButton(RotationMode.NORTH_UP, 0f, true, {})
-                CompassButton(RotationMode.FREE, 40f, true, {})
-                CompassButton(RotationMode.FOLLOW_HEADING, 300f, true, {})
+                CompassButton(RotationMode.NORTH_UP, 0f, true, {}, buttonSize = 56.dp)
+                CompassButton(RotationMode.FREE, 40f, true, {}, buttonSize = 56.dp)
+                CompassButton(RotationMode.FOLLOW_HEADING, 300f, true, {}, buttonSize = 56.dp)
             }
         }
     }
 }
 
-@Preview(name = "compass states", widthDp = 240, heightDp = 100)
-@Preview(name = "compass states dark", widthDp = 240, heightDp = 100, uiMode = 0x21)
+@Preview(name = "compass states", widthDp = 260, heightDp = 100)
+@Preview(name = "compass states dark", widthDp = 260, heightDp = 100, uiMode = 0x21)
 annotation class CompassPreviews
 
 @PreviewTest @CompassPreviews @Composable

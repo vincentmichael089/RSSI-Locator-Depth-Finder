@@ -485,44 +485,42 @@ private fun LegendItem(isKnown: Boolean, text: String) {
     }
 }
 
-/** A crosshair button: centres the map on the latest GPS position. 56 dp, like the zoom buttons. */
+/**
+ * The one component for all four map buttons (compass, zoom +, zoom -, my location), so size,
+ * shape, container colour and elevation are identical. [highlighted] gives a visibly different
+ * container (the primary colour) for a mode, without changing size or shape.
+ */
 @Composable
-private fun MyLocationButton(buttonSize: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
-    val description = stringResource(R.string.my_location)
+private fun MapButton(
+    description: String,
+    buttonSize: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     FilledTonalButton(
         onClick = onClick,
-        modifier = Modifier.size(buttonSize).semantics { contentDescription = description },
+        modifier = modifier.size(buttonSize).semantics { contentDescription = description },
         contentPadding = PaddingValues(0.dp),
-    ) {
-        val color = MaterialTheme.colorScheme.onSecondaryContainer
-        Canvas(Modifier.size(24.dp)) {
-            val r = size.minDimension * 0.28f
-            drawCircle(color, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
-            drawCircle(color, radius = r * 0.35f)
-            val tick = size.minDimension * 0.18f
-            val c = center
-            val reach = r + tick
-            drawLine(color, androidx.compose.ui.geometry.Offset(c.x, c.y - reach), androidx.compose.ui.geometry.Offset(c.x, c.y - r), strokeWidth = 2.dp.toPx())
-            drawLine(color, androidx.compose.ui.geometry.Offset(c.x, c.y + r), androidx.compose.ui.geometry.Offset(c.x, c.y + reach), strokeWidth = 2.dp.toPx())
-            drawLine(color, androidx.compose.ui.geometry.Offset(c.x - reach, c.y), androidx.compose.ui.geometry.Offset(c.x - r, c.y), strokeWidth = 2.dp.toPx())
-            drawLine(color, androidx.compose.ui.geometry.Offset(c.x + r, c.y), androidx.compose.ui.geometry.Offset(c.x + reach, c.y), strokeWidth = 2.dp.toPx())
-        }
-    }
+        colors = if (highlighted) {
+            androidx.compose.material3.ButtonDefaults.buttonColors()
+        } else {
+            androidx.compose.material3.ButtonDefaults.filledTonalButtonColors()
+        },
+    ) { content() }
 }
 
 @Composable
 private fun ZoomButton(symbol: String, description: String, buttonSize: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
-    FilledTonalButton(
-        onClick = onClick,
-        modifier = Modifier.size(buttonSize).semantics { contentDescription = description },
-        contentPadding = PaddingValues(0.dp),
-    ) { Text(symbol, style = MaterialTheme.typography.titleLarge) }
+    MapButton(description, buttonSize, onClick) { Text(symbol, style = MaterialTheme.typography.titleLarge) }
 }
 
 /**
- * North arrow as a button (48 dp). The arrow always points to true north relative to the current
- * map rotation. Tap: free -> north-up -> follow heading -> north-up (no follow mode without a
- * compass). In follow mode the arrow is drawn in the primary colour.
+ * Compass button: the same component as the other three. The icon is a slim needle (north half
+ * red, south half grey) turned by the map orientation, so it always points to true north. Follow
+ * heading is the same icon on a primary-coloured container with a white needle. Tap: free ->
+ * north-up -> follow heading -> north-up (no follow mode without a compass).
  */
 @Composable
 fun CompassButton(
@@ -540,24 +538,55 @@ fun CompassButton(
             RotationMode.FOLLOW_HEADING -> R.string.compass_follow
         },
     )
-    Surface(
-        onClick = onClick,
-        modifier = modifier.size(buttonSize).semantics { contentDescription = description },
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-    ) {
-        val arrowColor = if (mode == RotationMode.FOLLOW_HEADING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-        Canvas(Modifier.size(buttonSize)) {
+    val following = mode == RotationMode.FOLLOW_HEADING
+    val north = if (following) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.error
+    val south = if (following) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.onSurfaceVariant
+    MapButton(description, buttonSize, onClick, modifier, highlighted = following) {
+        Canvas(Modifier.size(32.dp)) {
             rotate(MapRotation.northArrowAngle(orientationDegrees.toDouble()).toFloat(), pivot = center) {
-                val path = Path().apply {
-                    moveTo(center.x, center.y - size.height * 0.38f)
-                    lineTo(center.x + size.width * 0.16f, center.y + size.height * 0.2f)
-                    lineTo(center.x, center.y + size.height * 0.1f)
-                    lineTo(center.x - size.width * 0.16f, center.y + size.height * 0.2f)
-                    close()
-                }
-                drawPath(path, arrowColor)
+                val halfWidth = size.width * 0.15f
+                val reach = size.height * 0.48f
+                // A slim needle: a north triangle and a south triangle meeting at the centre.
+                drawPath(
+                    Path().apply {
+                        moveTo(center.x, center.y - reach)
+                        lineTo(center.x + halfWidth, center.y)
+                        lineTo(center.x - halfWidth, center.y)
+                        close()
+                    },
+                    north,
+                )
+                drawPath(
+                    Path().apply {
+                        moveTo(center.x, center.y + reach)
+                        lineTo(center.x + halfWidth, center.y)
+                        lineTo(center.x - halfWidth, center.y)
+                        close()
+                    },
+                    south,
+                )
             }
+        }
+    }
+}
+
+/** A crosshair button: centres the map on the latest GPS position. */
+@Composable
+private fun MyLocationButton(buttonSize: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    val description = stringResource(R.string.my_location)
+    MapButton(description, buttonSize, onClick) {
+        val color = MaterialTheme.colorScheme.onSecondaryContainer
+        Canvas(Modifier.size(24.dp)) {
+            val r = size.minDimension * 0.28f
+            drawCircle(color, radius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+            drawCircle(color, radius = r * 0.35f)
+            val tick = size.minDimension * 0.18f
+            val c = center
+            val reach = r + tick
+            drawLine(color, androidx.compose.ui.geometry.Offset(c.x, c.y - reach), androidx.compose.ui.geometry.Offset(c.x, c.y - r), strokeWidth = 2.dp.toPx())
+            drawLine(color, androidx.compose.ui.geometry.Offset(c.x, c.y + r), androidx.compose.ui.geometry.Offset(c.x, c.y + reach), strokeWidth = 2.dp.toPx())
+            drawLine(color, androidx.compose.ui.geometry.Offset(c.x - reach, c.y), androidx.compose.ui.geometry.Offset(c.x - r, c.y), strokeWidth = 2.dp.toPx())
+            drawLine(color, androidx.compose.ui.geometry.Offset(c.x + r, c.y), androidx.compose.ui.geometry.Offset(c.x + reach, c.y), strokeWidth = 2.dp.toPx())
         }
     }
 }
