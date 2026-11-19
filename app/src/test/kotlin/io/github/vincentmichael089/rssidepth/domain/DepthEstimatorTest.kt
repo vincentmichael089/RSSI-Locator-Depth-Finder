@@ -155,6 +155,34 @@ class DepthEstimatorTest { // flat ground; also the regression baseline for the 
     }
 }
 
+class GpsPoorRatioTest {
+    private val model = RssiDistanceModel(-59.0, 2.0)
+    private val projection = LocalProjection(GeoPoint(-6.2, 106.8))
+
+    // Equilateral-ish base with a shortest side of exactly 10 m.
+    private val spots = listOf(LocalPoint(0.0, 0.0), LocalPoint(10.0, 0.0), LocalPoint(5.0, 8.66))
+
+    private fun poor(accuracy: Double): Boolean {
+        val points = spots.map {
+            CapturedPoint(AggregatedFix(projection.toGeo(it), accuracy, 10), mapOf("a" to -65.0))
+        }
+        return DepthEstimator(model).estimate(points[0], points[1], points[2]).gpsAccuracyPoor
+    }
+
+    @Test
+    fun ratioIsTwoAndAHalf() {
+        assertThat(DepthEstimator.GPS_POOR_ACCURACY_RATIO).isEqualTo(2.5)
+    }
+
+    @Test
+    fun poorWhenAccuracyReachesFortyPercentOfTheShortestSide() {
+        assertThat(poor(3.9)).isFalse() // 3.9 * 2.5 = 9.75 < 10
+        assertThat(poor(4.1)).isTrue() // 4.1 * 2.5 = 10.25 >= 10
+        assertThat(poor(1.0)).isFalse()
+        assertThat(poor(8.0)).isTrue()
+    }
+}
+
 class DepthEstimatorUnevenGroundTest {
     private val model = RssiDistanceModel(-59.0, 2.0)
     private val projection = LocalProjection(GeoPoint(-6.2, 106.8))

@@ -79,7 +79,7 @@ data class DepthReport(
     /** Triangle sides P1P2, P1P3, P2P3 in meters, including height differences (3D edges). */
     val sides: Triple<Double, Double, Double>,
     val estimates: List<DeviceEstimate>,
-    /** True when the worst GPS accuracy is at least 1/[DepthEstimator.GPS_POOR_ACCURACY_RATIO] of the shortest side. */
+    /** True when the worst GPS accuracy is at least 1/[DepthEstimator.GPS_POOR_ACCURACY_RATIO] (40%) of the shortest side. */
     val gpsAccuracyPoor: Boolean,
 )
 
@@ -258,7 +258,7 @@ class DepthEstimator(
 
     companion object {
         /** GPS is "poor" when worst accuracy times this ratio reaches the shortest triangle side. */
-        const val GPS_POOR_ACCURACY_RATIO = 4.0
+        const val GPS_POOR_ACCURACY_RATIO = 2.5
 
         const val DEFAULT_RSSI_SIGMA_DB = 2.0
 
