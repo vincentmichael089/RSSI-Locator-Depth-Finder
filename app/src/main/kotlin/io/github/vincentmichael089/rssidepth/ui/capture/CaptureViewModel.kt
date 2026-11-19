@@ -81,7 +81,6 @@ class CaptureViewModel(
     fun onEvent(event: UiEvent) {
         when (event) {
             is UiEvent.StartCapture -> startCapture(event.pointIndex)
-            is UiEvent.SetHeightOffset -> setHeightOffset(event.pointIndex, event.meters)
             is UiEvent.RedoPoint -> redo(event.pointIndex)
             UiEvent.Reset -> reset()
             UiEvent.StartOver -> startOver()
@@ -115,7 +114,6 @@ class CaptureViewModel(
         updatePoint(index) {
             PointState(
                 status = PointStatus.CAPTURING,
-                heightOffsetMeters = it.heightOffsetMeters,
                 secondsLeft = secondsLeft(maxOf(config.rssiDurationMs, config.gpsDurationMs), 0),
                 hasBeenRecorded = it.hasBeenRecorded,
             )
@@ -207,15 +205,9 @@ class CaptureViewModel(
 
     private fun failCapture(index: Int, problem: Problem) {
         captures[index] = null
-        updatePoint(index) { PointState(heightOffsetMeters = it.heightOffsetMeters, hasBeenRecorded = it.hasBeenRecorded) }
+        updatePoint(index) { PointState(hasBeenRecorded = it.hasBeenRecorded) }
         _state.update { it.copy(problem = problem) }
         refreshWarnings()
-    }
-
-    private fun setHeightOffset(index: Int, meters: Double) {
-        if (index !in 0..2 || !meters.isFinite()) return
-        updatePoint(index) { it.copy(heightOffsetMeters = meters) }
-        recomputeOrClear() // offsets change the geometry
     }
 
     private fun redo(index: Int) {
@@ -225,7 +217,7 @@ class CaptureViewModel(
             captureJob?.cancel()
         }
         captures[index] = null
-        updatePoint(index) { PointState(heightOffsetMeters = it.heightOffsetMeters, hasBeenRecorded = it.hasBeenRecorded) }
+        updatePoint(index) { PointState(hasBeenRecorded = it.hasBeenRecorded) }
         _state.update { it.copy(result = null, problem = null) }
         refreshWarnings()
         updateGps()
@@ -257,7 +249,7 @@ class CaptureViewModel(
                 // A capture that was still running when the user started over is not resumed.
                 points = snap.points.map { p ->
                     if (p.status == PointStatus.CAPTURING || p.status == PointStatus.WAITING_FOR_GPS) {
-                        PointState(heightOffsetMeters = p.heightOffsetMeters, hasBeenRecorded = p.hasBeenRecorded)
+                        PointState(hasBeenRecorded = p.hasBeenRecorded)
                     } else p
                 },
                 result = snap.result,
@@ -304,7 +296,8 @@ class CaptureViewModel(
             return
         }
         val points = data.mapIndexed { i, c ->
-            CapturedPoint(c!!.fix, c.rssiByDevice, st.points[i].heightOffsetMeters)
+            // The height offset is hidden from the UI for now: always 0 (the domain still supports it).
+            CapturedPoint(c!!.fix, c.rssiByDevice, heightOffsetMeters = 0.0)
         }
         val report = DepthEstimator(st.calibration).estimate(points[0], points[1], points[2])
         val knownKeys = data.flatMap { it!!.knownKeys }.toSet()

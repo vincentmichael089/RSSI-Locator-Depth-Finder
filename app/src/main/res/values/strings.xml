@@ -8,9 +8,6 @@
     <string name="action_continue">Continue</string>
     <string name="action_cancel">Cancel</string>
 
-    <string name="point_height_label">Height compared to P1</string>
-    <string name="point_height_raise">Raise height offset of point %1$d</string>
-    <string name="point_height_lower">Lower height offset of point %1$d</string>
 
     <string name="action_reset">Start over</string>
 

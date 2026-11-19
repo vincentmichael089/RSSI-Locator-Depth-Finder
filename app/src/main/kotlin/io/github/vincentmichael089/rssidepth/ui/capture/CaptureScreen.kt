@@ -388,32 +388,6 @@ private fun PointRow(index: Int, point: PointState, anyCapturing: Boolean, onEve
         if (point.status == PointStatus.CAPTURING || point.status == PointStatus.WAITING_FOR_GPS) {
             LinearProgressIndicator(progress = { point.progress }, modifier = Modifier.fillMaxWidth())
         }
-        if (index > 0) HeightStepper(index, point.heightOffsetMeters, onEvent)
-    }
-}
-
-/** [-] label and value [+], buttons at least 48 dp. */
-@Composable
-private fun HeightStepper(index: Int, offsetMeters: Double, onEvent: (UiEvent) -> Unit) {
-    val fmt = LocalUnitFormatter.current
-    val step = fmt.offsetStepMeters
-    val lower = stringResource(R.string.point_height_lower, index + 1)
-    val raise = stringResource(R.string.point_height_raise, index + 1)
-    Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(
-            onClick = { onEvent(UiEvent.SetHeightOffset(index, offsetMeters - step)) },
-            modifier = Modifier.size(StepperButtonSize).semantics { contentDescription = lower },
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-        ) { Text("\u2212", style = MaterialTheme.typography.titleLarge) }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(stringResource(R.string.point_height_label), style = MaterialTheme.typography.bodySmall)
-            Text(fmt.formatSigned(offsetMeters), style = MaterialTheme.typography.titleMedium)
-        }
-        FilledTonalButton(
-            onClick = { onEvent(UiEvent.SetHeightOffset(index, offsetMeters + step)) },
-            modifier = Modifier.size(StepperButtonSize).semantics { contentDescription = raise },
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-        ) { Text("+", style = MaterialTheme.typography.titleLarge) }
     }
 }
 

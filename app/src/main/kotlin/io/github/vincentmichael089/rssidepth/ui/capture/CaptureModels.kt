@@ -50,8 +50,6 @@ data class PointState(
     val status: PointStatus = PointStatus.EMPTY,
     /** 0..1 while capturing. */
     val progress: Float = 0f,
-    /** Height of this spot relative to P1 in meters (default 0). */
-    val heightOffsetMeters: Double = 0.0,
     val position: GeoPoint? = null,
     val accuracyMeters: Double? = null,
     val deviceCount: Int = 0,
@@ -146,7 +144,6 @@ data class UiState(
 
 sealed interface UiEvent {
     data class StartCapture(val pointIndex: Int) : UiEvent
-    data class SetHeightOffset(val pointIndex: Int, val meters: Double) : UiEvent
     data class RedoPoint(val pointIndex: Int) : UiEvent
     data object Reset : UiEvent
 

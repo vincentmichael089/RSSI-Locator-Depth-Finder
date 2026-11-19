@@ -72,7 +72,7 @@ private val emptyState = UiState()
 // P1 recorded, P2 next.
 private val partialState = UiState(
     gps = GpsStatus.Ready(23.0),
-    points = listOf(captured.copy(hasBeenRecorded = true), PointState(heightOffsetMeters = 1.5), PointState()),
+    points = listOf(captured.copy(hasBeenRecorded = true), PointState(), PointState()),
 )
 
 // P1 recorded and P2's signal readings are done, waiting for a GPS position.
@@ -84,7 +84,7 @@ private val waitingState = UiState(
 // P2 was recorded, redone, and is the next target ("Record point 2 again").
 private val redoState = UiState(
     gps = GpsStatus.Ready(4.0),
-    points = listOf(captured.copy(hasBeenRecorded = true), PointState(heightOffsetMeters = 1.5, hasBeenRecorded = true), captured.copy(hasBeenRecorded = true)),
+    points = listOf(captured.copy(hasBeenRecorded = true), PointState(hasBeenRecorded = true), captured.copy(hasBeenRecorded = true)),
 )
 
 private val capturingState = UiState(
@@ -96,7 +96,7 @@ private val capturingState = UiState(
 private val resultState = UiState(
     headingDegrees = 30f,
     gps = GpsStatus.Paused,
-    points = listOf(captured, captured.copy(heightOffsetMeters = 1.5), captured.copy(heightOffsetMeters = -1.0)),
+    points = listOf(captured, captured, captured),
     knownDevicesOptIn = true,
     warnings = setOf(Warning.DeviceLost(1)),
     result = ResultState(

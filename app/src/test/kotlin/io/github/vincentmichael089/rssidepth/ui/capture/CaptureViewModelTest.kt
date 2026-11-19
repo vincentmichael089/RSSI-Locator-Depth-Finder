@@ -188,10 +188,9 @@ class CaptureViewModelTest {
     }
 
     @Test
-    fun redoClearsPointAndResultButKeepsHeightOffset() = runTest {
+    fun redoClearsThePointAndTheResult() = runTest {
         val vm = vm()
         val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
-        vm.onEvent(UiEvent.SetHeightOffset(1, 1.5))
         for (i in 0..2) captureAt(vm, i, d)
         vm.onEvent(UiEvent.Compute)
         assertThat(vm.state.value.result).isNotNull()
@@ -199,29 +198,7 @@ class CaptureViewModelTest {
         val s = vm.state.value
         assertThat(s.result).isNull()
         assertThat(s.points[1].status).isEqualTo(PointStatus.EMPTY)
-        assertThat(s.points[1].heightOffsetMeters).isEqualTo(1.5)
         assertThat(s.points[0].status).isEqualTo(PointStatus.CAPTURED)
-    }
-
-    @Test
-    fun changingHeightOffsetRecomputesTheShownResult() = runTest {
-        val vm = vm()
-        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
-        for (i in 0..2) captureAt(vm, i, d)
-        val before = vm.state.value.result
-        assertThat(before).isNotNull()
-        vm.onEvent(UiEvent.SetHeightOffset(2, 0.5))
-        val after = vm.state.value.result
-        assertThat(after).isNotNull()
-        assertThat(after).isNotEqualTo(before) // the geometry changed, so the numbers did too
-        assertThat(vm.state.value.points[2].heightOffsetMeters).isEqualTo(0.5)
-    }
-
-    @Test
-    fun nonFiniteHeightOffsetIsIgnored() = runTest {
-        val vm = vm()
-        vm.onEvent(UiEvent.SetHeightOffset(1, Double.NaN))
-        assertThat(vm.state.value.points[1].heightOffsetMeters).isEqualTo(0.0)
     }
 
     @Test
