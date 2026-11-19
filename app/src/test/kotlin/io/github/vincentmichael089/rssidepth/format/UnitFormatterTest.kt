@@ -174,3 +174,23 @@ class UncertaintyFormatTest {
         assertThat(en.formatWithUncertainty(-0.6, 0.5)).isEqualTo("-0.6 m \u00B1 0.5")
     }
 }
+
+class SpokenFormatTest {
+    private val en = UnitFormatter(LengthUnit.METERS, Locale.US)
+
+    @Test
+    fun spokenValueWithUncertainty() {
+        assertThat(en.formatSpoken(2.5, 2.4)).isEqualTo("2.5 meters plus or minus 2.4")
+    }
+
+    @Test
+    fun spokenValueWithoutAnUncertaintyThatRoundsToZero() {
+        assertThat(en.formatSpoken(2.5, 0.02)).isEqualTo("2.5 meters")
+        assertThat(en.formatSpoken(2.5, Double.NaN)).isEqualTo("2.5 meters")
+    }
+
+    @Test
+    fun spokenInvalidValueIsEmpty() {
+        assertThat(en.formatSpoken(Double.NaN, 1.0)).isEqualTo("")
+    }
+}

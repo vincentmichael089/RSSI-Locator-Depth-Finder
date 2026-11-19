@@ -422,33 +422,49 @@ private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -
             if (located.isEmpty() && unresolved.isEmpty()) Text(stringResource(R.string.result_empty))
             located.forEach { d ->
                 val selected = d.id == selectedId
+                val description = stringResource(
+                    if (d.isKnown) R.string.result_row_description_known else R.string.result_row_description_unknown,
+                    d.id,
+                    fmt.formatSpoken(d.depthMeters, d.uncertaintyMeters),
+                ) + if (d.isBestFit) ". " + stringResource(R.string.result_best_fit) else ""
+                // One compact row: colour dot, depth in bold, small tags. At least 48 dp for tapping.
                 Column(
                     Modifier.fillMaxWidth()
                         .clickable { onSelect(if (selected) null else d.id) }
-                        .heightIn(min = CaptureButtonMinHeight)
+                        .semantics(mergeDescendants = true) { contentDescription = description }
                         .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                        .padding(8.dp),
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DeviceDot(d.isKnown)
-                        Spacer(Modifier.width(8.dp))
                         Text(
-                            stringResource(R.string.result_device, d.id) + " (" +
-                                stringResource(if (d.isKnown) R.string.result_known else R.string.result_unknown) + ")",
-                            style = MaterialTheme.typography.bodyLarge,
+                            fmt.formatWithUncertainty(d.depthMeters, d.uncertaintyMeters),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
                         )
-                    }
-                    Text(
-                        stringResource(R.string.result_depth, fmt.formatWithUncertainty(d.depthMeters, d.uncertaintyMeters)),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    if (d.isBestFit) {
-                        Text(stringResource(R.string.result_best_fit), style = MaterialTheme.typography.bodySmall)
+                        // A subtle marker for estimates from noisy readings (the full text is in the description).
+                        if (d.isBestFit) {
+                            Text("\u2248", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (d.isKnown) {
+                            Text(
+                                stringResource(R.string.result_known),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier
+                                    .background(MaterialTheme.colorScheme.secondaryContainer, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
                     }
                     if (selected) {
                         Text(
                             stringResource(R.string.result_position, fmt.formatLatLon(d.position.latitude, d.position.longitude)),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(start = 24.dp),
                         )
                     }
                 }

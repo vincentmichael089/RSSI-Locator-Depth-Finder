@@ -13,10 +13,7 @@
 
     <string name="result_title">Depth (assumed below)</string>
     <string name="result_empty">No devices found.</string>
-    <string name="result_device">Device %1$d</string>
     <string name="result_known">known</string>
-    <string name="result_unknown">unknown</string>
-    <string name="result_depth">depth %1$s</string>
     <string name="result_position">Position: %1$s</string>
 
     <string name="legend_known">Known (paired) device</string>
@@ -124,4 +121,6 @@
     <string name="gps_ov_accuracy">Accuracy: %1$s</string>
     <string name="points_cleared">Points cleared</string>
     <string name="action_undo">Undo</string>
+    <string name="result_row_description_known">Device %1$d, known, depth %2$s</string>
+    <string name="result_row_description_unknown">Device %1$d, unknown, depth %2$s</string>
 </resources>

@@ -8,8 +8,9 @@ import kotlin.math.pow
  * Display length units. Everything inside the app is meters; units exist only at the UI edge.
  * Adding feet later means adding an entry here, nothing else in the domain or storage.
  */
-enum class LengthUnit(val symbol: String, val metersPerUnit: Double) {
-    METERS("m", 1.0),
+/** [spoken] is the plural unit name for screen readers ("meters"). */
+enum class LengthUnit(val symbol: String, val metersPerUnit: Double, val spoken: String) {
+    METERS("m", 1.0, "meters"),
 }
 
 /** The only place that turns meters into text. */
@@ -33,6 +34,20 @@ class UnitFormatter(
         val value = format(meters)
         if (abs(meters) >= KM_THRESHOLD || roundTo(unc, 1) <= 0.0) return value
         return value + " \u00B1 " + String.format(locale, "%.1f", unc)
+    }
+
+    /**
+     * For screen readers: "2.5 meters plus or minus 2.4". The uncertainty part is left out when it
+     * rounds to zero; kilometers are not spelled out (the value uses [format]).
+     */
+    fun formatSpoken(meters: Double, uncertaintyMeters: Double): String {
+        if (!meters.isFinite()) return ""
+        val unc = if (uncertaintyMeters.isFinite()) abs(uncertaintyMeters) / unit.metersPerUnit else 0.0
+        val value = abs(meters) / unit.metersPerUnit
+        if (value >= KM_THRESHOLD) return format(meters)
+        val number = String.format(locale, "%.1f", meters / unit.metersPerUnit)
+        val plusMinus = if (roundTo(unc, 1) > 0.0) " plus or minus " + String.format(locale, "%.1f", unc) else ""
+        return number + " " + unit.spoken + plusMinus
     }
 
     /** "+/-4 m" accuracy text. */
