@@ -32,11 +32,43 @@ class DemoScenario(
     val gpsJitterMeters: Double = 0.3,
     seed: Long = 42L,
     private val model: RssiDistanceModel = RssiDistanceModel(),
+    /** Side of the triangle in meters (P2 about this far east of P1, P3 about this far north). */
+    val triangleSideMeters: Double = DEFAULT_TRIANGLE_SIDE_METERS,
+    /**
+     * Standard deviation per axis of the GPS position error of each point, in meters. The phone
+     * truly stands at the triangle vertices (RSSI is computed from there) while the app sees fixes
+     * shifted by this error, as in reality. 0 gives perfect fixes.
+     */
+    val gpsSigmaMeters: Double = DEFAULT_GPS_SIGMA_METERS,
 ) {
     private val rng = Random(seed)
 
-    /** The three standing spots in the local frame (small fixed offsets, "about 15 m"). */
-    val spots = listOf(LocalPoint(0.0, 0.0), LocalPoint(15.4, 0.6), LocalPoint(-0.5, 14.8))
+    /**
+     * Where the user truly stands: the vertices of the triangle (small fixed offsets from a perfect
+     * square corner, "about [triangleSideMeters] m").
+     */
+    val spots = listOf(
+        LocalPoint(0.0, 0.0),
+        LocalPoint(triangleSideMeters * 1.0267, triangleSideMeters * 0.04),
+        LocalPoint(-triangleSideMeters * 0.0333, triangleSideMeters * 0.9867),
+    )
+
+    // The GPS error of the point being recorded: drawn again whenever the simulated phone moves to
+    // another point (a redo of the same point keeps its error).
+    private var errorPoint = -1
+    private var gpsError = LocalPoint(0.0, 0.0)
+
+    private fun gpsErrorFor(point: Int): LocalPoint {
+        if (point != errorPoint) {
+            errorPoint = point
+            gpsError = if (gpsSigmaMeters > 0) {
+                LocalPoint(rng.nextGaussian() * gpsSigmaMeters, rng.nextGaussian() * gpsSigmaMeters)
+            } else {
+                LocalPoint(0.0, 0.0)
+            }
+        }
+        return gpsError
+    }
 
     val targets = listOf(
         DemoTarget("demo-a", 3.0, 2.5, 1.5, isKnown = true, visibleAtPoints = setOf(0, 1, 2)),
@@ -64,20 +96,35 @@ class DemoScenario(
         return Math.round(noisy).toInt().coerceAtMost(-1)
     }
 
-    /** A GPS fix at the current spot: accuracy about 3 m, a little position jitter. */
+    /**
+     * A GPS fix for the current point: the true spot plus this point's GPS error plus a little
+     * per-fix jitter. The reported accuracy is consistent with the error: about 1.5 sigma, the
+     * 68% radius of a 2D Gaussian (3 m when there is no simulated error).
+     */
     fun fix(): GpsFix {
-        val spot = spots[point()]
+        val point = point()
+        val spot = spots[point]
+        val error = gpsErrorFor(point)
         val jitter = gpsJitterMeters
         val local = LocalPoint(
-            spot.east + if (jitter > 0) rng.nextGaussian() * jitter else 0.0,
-            spot.north + if (jitter > 0) rng.nextGaussian() * jitter else 0.0,
+            spot.east + error.east + if (jitter > 0) rng.nextGaussian() * jitter else 0.0,
+            spot.north + error.north + if (jitter > 0) rng.nextGaussian() * jitter else 0.0,
         )
-        val accuracy = (3.0 + rng.nextGaussian() * 0.4).coerceIn(1.5, 5.0)
+        val base = if (gpsSigmaMeters > 0) GPS_ACCURACY_PER_SIGMA * gpsSigmaMeters else 3.0
+        val accuracy = (base + rng.nextGaussian() * 0.3).coerceIn(base - 0.9, base + 0.9)
         return GpsFix(projection().toGeo(local), accuracy)
     }
 
     companion object {
         /** Used when no real GPS fix has been seen yet. */
         val DEFAULT_BASE = GeoPoint(-6.1754, 106.8272)
+
+        const val DEFAULT_TRIANGLE_SIDE_METERS = 15.0
+
+        /** Tunable: GPS position error per axis (meters). */
+        const val DEFAULT_GPS_SIGMA_METERS = 3.0
+
+        /** Reported accuracy / sigma: the 68% radius of a 2D Gaussian is about 1.51 sigma. */
+        const val GPS_ACCURACY_PER_SIGMA = 1.5
     }
 }

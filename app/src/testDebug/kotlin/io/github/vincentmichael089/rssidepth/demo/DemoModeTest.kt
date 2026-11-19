@@ -32,7 +32,12 @@ class DemoModeTest {
     fun tearDown() = Dispatchers.resetMain()
 
     /** Records the three points and returns the located depth by device key. */
-    private suspend fun TestScope.runSession(sigmaDb: Double, jitter: Double, seed: Long = 42L): Session {
+    private suspend fun TestScope.runSession(
+        sigmaDb: Double,
+        jitter: Double,
+        seed: Long = 42L,
+        gpsSigma: Double = 0.0,
+    ): Session {
         lateinit var vm: CaptureViewModel
         val scenario = DemoScenario(
             baseProvider = { null },
@@ -40,6 +45,7 @@ class DemoModeTest {
             sigmaDb = sigmaDb,
             gpsJitterMeters = jitter,
             seed = seed,
+            gpsSigmaMeters = gpsSigma,
         )
         vm = CaptureViewModel(
             DemoBluetoothScanner(scenario), DemoLocationSource(scenario),
@@ -95,8 +101,10 @@ class DemoModeTest {
         var bestFit = 0
         val errors = mutableListOf<Double>()
         val stated = mutableListOf<Double>()
+        val horizontal = mutableListOf<Double>()
+        val truthProjection = io.github.vincentmichael089.rssidepth.domain.LocalProjection(DemoScenario.DEFAULT_BASE)
         for (seed in 1..seeds) {
-            val s = runSession(sigmaDb = 2.0, jitter = 0.3, seed = seed.toLong())
+            val s = runSession(sigmaDb = 2.0, jitter = 0.3, seed = seed.toLong(), gpsSigma = DemoScenario.DEFAULT_GPS_SIGMA_METERS)
             for ((key, depth) in truth) {
                 val outcome = s.outcomes.getValue(key)
                 if (outcome is DeviceOutcome.Located) {
@@ -104,31 +112,41 @@ class DemoModeTest {
                     if (outcome.isBestFit) bestFit++
                     errors += abs(outcome.depthMeters - depth)
                     stated += outcome.uncertaintyMeters
+                    val target = s.scenario.targets.first { it.key == key }
+                    horizontal += io.github.vincentmichael089.rssidepth.domain.LocalProjection.haversine(
+                        outcome.position,
+                        truthProjection.toGeo(io.github.vincentmichael089.rssidepth.domain.LocalPoint(target.east, target.north)),
+                    )
                 }
             }
         }
         errors.sort()
         val rates = located.mapValues { it.value.toDouble() / seeds }
-        println("STATS demo seeds=$seeds rates=$rates bestFit=$bestFit median=${"%.2f".format(errors[errors.size / 2])} meanStated=${"%.2f".format(stated.average())} meanError=${"%.2f".format(errors.average())} p90=${"%.2f".format(errors[errors.size * 9 / 10])} max=${"%.2f".format(errors.last())}")
+        println("STATS demo seeds=$seeds rates=$rates bestFit=$bestFit median=${"%.2f".format(errors[errors.size / 2])} meanStated=${"%.2f".format(stated.average())} meanError=${"%.2f".format(errors.average())} medianHorizontal=${"%.2f".format(horizontal.sorted()[horizontal.size / 2])} p90=${"%.2f".format(errors[errors.size * 9 / 10])} max=${"%.2f".format(errors.last())}")
         rates.values.forEach { assertThat(it).isAtLeast(DEMO_SUCCESS_RATE_BOUND) }
         assertThat(errors[errors.size * 9 / 10]).isLessThan(DEMO_P90_ERROR_BOUND)
     }
 
     @Test
-    fun threeMetersOfGpsAccuracyOnAFifteenMeterTriangleIsNotFlaggedAsPoor() = runTest {
+    fun withPerfectFixesTheDemoGpsAccuracyDoesNotFlagAFifteenMeterTriangle() = runTest {
+        // No simulated position error: only the reported accuracy (about 3 m) counts.
         for (seed in 1L..20L) {
-            val s = runSession(sigmaDb = 2.0, jitter = 0.3, seed = seed)
+            val s = runSession(sigmaDb = 2.0, jitter = 0.3, seed = seed, gpsSigma = 0.0)
             assertThat(s.vm.state.value.result!!.gpsPoor).isFalse()
             assertThat(s.vm.state.value.warnings).doesNotContain(Warning.GpsPoor)
         }
-        // Even the worst accuracy the demo reports (5 m) times the ratio stays below the shortest side.
-        val sides = DemoScenario(baseProvider = { null }, currentPoint = { 0 }).spots
-        val shortest = minOf(
-            Math.hypot(sides[1].east - sides[0].east, sides[1].north - sides[0].north),
-            Math.hypot(sides[2].east - sides[0].east, sides[2].north - sides[0].north),
-            Math.hypot(sides[2].east - sides[1].east, sides[2].north - sides[1].north),
-        )
-        assertThat(5.0 * io.github.vincentmichael089.rssidepth.domain.DepthEstimator.GPS_POOR_ACCURACY_RATIO).isLessThan(shortest)
+    }
+
+    @Test
+    fun withSimulatedGpsErrorTheWarningFiresOnlySometimesOnAFifteenMeterTriangle() = runTest {
+        var poor = 0
+        val runs = 40
+        for (seed in 1..runs) {
+            val s = runSession(sigmaDb = 2.0, jitter = 0.3, seed = seed.toLong(), gpsSigma = DemoScenario.DEFAULT_GPS_SIGMA_METERS)
+            if (s.vm.state.value.result!!.gpsPoor) poor++
+        }
+        println("STATS gpsPoor on 15 m with 3 m sigma: $poor of $runs")
+        assertThat(poor.toDouble() / runs).isAtMost(GPS_POOR_RATE_BOUND_15M)
     }
 
     @Test
@@ -165,7 +183,7 @@ class DemoModeTest {
     @Test
     fun theTriangleIsAboutFifteenMetersAndFollowsTheBase() {
         val base = io.github.vincentmichael089.rssidepth.domain.GeoPoint(10.0, 20.0)
-        val scenario = DemoScenario(baseProvider = { base }, currentPoint = { 0 }, gpsJitterMeters = 0.0)
+        val scenario = DemoScenario(baseProvider = { base }, currentPoint = { 0 }, gpsJitterMeters = 0.0, gpsSigmaMeters = 0.0)
         val fix1 = scenario.fix()
         assertThat(io.github.vincentmichael089.rssidepth.domain.LocalProjection.haversine(base, fix1.position))
             .isLessThan(0.5)
@@ -186,15 +204,16 @@ class DemoModeTest {
 
     private companion object {
         /**
-         * Over 100 seeds through the real demo path (2 dB noise on every sample, medians of about 20,
-         * GPS jitter), 15 m triangle: all 300 located (63 via the best fit), median error 0.80 m, mean
-         * error 0.89 m, mean stated uncertainty 3.00 m, 90th percentile 1.50 m, worst 3.00 m.
-         * On the old 8 m triangle: 25 via the best fit, median 0.43 m, mean 0.56 m, mean stated 2.10 m,
-         * 90th percentile 1.50 m, worst 2.70 m. A wider triangle does NOT help here: the RSSI error
-         * is a percentage of the distance, so the far points get noisier. The bounds leave margin.
+         * Over 100 seeds through the real demo path (2 dB noise on every sample, medians of about
+         * 20, GPS jitter) with the realistic GPS position error (3 m per axis per point), 15 m
+         * triangle: all 300 located (162 via the best fit), median depth error 1.50 m, mean 2.06 m,
+         * mean stated uncertainty 2.64 m, p90 4.07 m, worst 5.00 m, median horizontal error 3.27 m.
+         * Without the GPS error (RSSI noise only) it was median 0.80 m, p90 1.50 m. The GPS-poor
+         * warning fired in 17 of 40 sessions. The bounds leave margin above those values.
          */
         const val DEMO_SUCCESS_RATE_BOUND = 0.95
-        const val DEMO_P90_ERROR_BOUND = 2.0
+        const val DEMO_P90_ERROR_BOUND = 5.0
+        const val GPS_POOR_RATE_BOUND_15M = 0.5
 
         /**
          * Whole-dBm rounding only. On the 15 m triangle the worst error is 1.5 m (the shallow 1.5 m
