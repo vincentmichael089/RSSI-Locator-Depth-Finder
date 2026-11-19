@@ -95,7 +95,7 @@ Status: execution started 2026-11-16. Work milestone by milestone; stop and repo
 
 ## User guide (in app)
 - Finish all three points within about 5 minutes (BLE addresses may rotate).
-- Make the triangle as wide as is safe, a few meters or more. Stand still while each point records.
+- Walk about 15 m (about 20 steps) between points, as far as is safe (see docs/triangle-size.md). Stand still while each point records.
 - "No signal does not mean no person."
 - Keep the phone's security updates current, turn Bluetooth off when done.
 
