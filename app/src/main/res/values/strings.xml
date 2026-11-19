@@ -125,4 +125,5 @@
         <item quantity="one">point %1$s</item>
         <item quantity="other">points %1$s</item>
     </plurals>
+    <string name="gps_ov_accuracy">Accuracy: %1$s</string>
 </resources>

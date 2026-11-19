@@ -75,9 +75,7 @@ class ResultOverlay(
         style = Paint.Style.STROKE; strokeWidth = dp(3f); color = 0xFFFFFFFF.toInt(); strokeJoin = Paint.Join.ROUND
     }
     private val attributionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF000000.toInt() }
-    private val attributionHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = dp(3f); color = 0xFFFFFFFF.toInt()
-    }
+    private val attributionPill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCCFFFFFF.toInt() }
     private val tmp = Point()
 
     private var placed: List<PlacedDot> = emptyList()
@@ -165,10 +163,15 @@ class ResultOverlay(
     private fun drawAttribution(c: Canvas, osmv: MapView) {
         val text = "\u00A9 OpenStreetMap contributors"
         attributionPaint.textSize = dp(11f)
-        attributionHalo.textSize = dp(11f)
-        val x = osmv.width - attributionPaint.measureText(text) - dp(6f)
-        val y = osmv.height - dp(6f)
-        c.drawText(text, x, y, attributionHalo)
+        val width = attributionPaint.measureText(text)
+        val x = osmv.width - width - dp(10f)
+        val y = osmv.height - dp(8f)
+        // A small translucent pill keeps the attribution readable over map labels.
+        val pad = dp(4f)
+        c.drawRoundRect(
+            x - pad, y - attributionPaint.textSize - pad * 0.5f, x + width + pad, y + pad,
+            dp(6f), dp(6f), attributionPill,
+        )
         c.drawText(text, x, y, attributionPaint)
     }
 

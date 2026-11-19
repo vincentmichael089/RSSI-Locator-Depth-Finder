@@ -71,7 +71,7 @@ private val emptyState = UiState()
 
 // P1 recorded, P2 next.
 private val partialState = UiState(
-    gps = GpsStatus.Ready(4.0),
+    gps = GpsStatus.Ready(23.0),
     points = listOf(captured.copy(hasBeenRecorded = true), PointState(heightOffsetMeters = 1.5), PointState()),
 )
 
@@ -180,8 +180,21 @@ private val fakeMap: @Composable (Modifier, Boolean) -> Unit = { modifier, fill 
         Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color(0xFFCFE3C8)), contentAlignment = Alignment.Center) {
             Text("Map tiles")
         }
-        Text("2 km", Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 40.dp))
-        Text("\u00A9 OpenStreetMap contributors", Modifier.align(Alignment.BottomEnd).padding(4.dp), fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 11.dp.toSp() }, lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toSp() })
+        // The scale bar the real map draws: label above the line, which is 56 dp above the bottom.
+        Text("2 km", Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 60.dp))
+        // The attribution pill the real map draws, bottom-right.
+        androidx.compose.material3.Surface(
+            Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 4.dp),
+            color = androidx.compose.ui.graphics.Color(0xCCFFFFFF),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
+        ) {
+            Text(
+                "\u00A9 OpenStreetMap contributors", Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                color = androidx.compose.ui.graphics.Color.Black,
+                fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 11.dp.toSp() },
+                lineHeight = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toSp() },
+            )
+        }
     }
 }
 
@@ -365,3 +378,7 @@ annotation class VeryTallFailures
 
 @PreviewTest @VeryTallFailures @Composable
 fun ManyDevicesFailuresOpen() = Host(manyDevicesState, dark = false, failuresExpanded = true)
+
+// The demo banner on every size: it pushes the map down; the button stack stays above the attribution.
+@PreviewTest @LightDevices @Composable
+fun DemoDevices() = Host(partialState.copy(headingDegrees = 30f), dark = false, demo = true)
