@@ -266,9 +266,8 @@ private fun Banner(text: String, isError: Boolean) {
 }
 
 /**
- * The bottom bar. While recording: a small "Start over" icon button on the left (only once
- * something is recorded) and the wide primary button on the right. After the result: one
- * full-width "Start over" button.
+ * The bottom bar. While recording: just the wide primary button (Redo on each point row covers
+ * correcting a point). After the result: one full-width "Start over" button with Undo.
  */
 @Composable
 private fun BottomBar(state: UiState, action: PrimaryAction, onCapture: (Int) -> Unit, onEvent: (UiEvent) -> Unit) {
@@ -287,7 +286,6 @@ private fun BottomBar(state: UiState, action: PrimaryAction, onCapture: (Int) ->
                     modifier = Modifier.weight(1f).heightIn(min = CaptureButtonMinHeight),
                 ) { Text(stringResource(R.string.action_reset), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             } else {
-                if (state.points.any { it.status != PointStatus.EMPTY }) StartOverIconButton { onEvent(UiEvent.StartOver) }
                 val (label, enabled, onClick) = when (action) {
                     is PrimaryAction.Record -> Triple(
                         stringResource(if (action.again) R.string.primary_record_again else R.string.primary_record, action.pointIndex + 1),
@@ -305,42 +303,6 @@ private fun BottomBar(state: UiState, action: PrimaryAction, onCapture: (Int) ->
                     modifier = Modifier.weight(1f).heightIn(min = CaptureButtonMinHeight),
                 ) { Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
             }
-        }
-    }
-}
-
-/** 56 dp icon button with a circular-arrow glyph (drawn, no icon library). Content description "Start over". */
-@Composable
-private fun StartOverIconButton(onClick: () -> Unit) {
-    val description = stringResource(R.string.action_reset)
-    androidx.compose.material3.FilledTonalIconButton(
-        onClick = onClick,
-        modifier = Modifier.size(CaptureButtonMinHeight).semantics { contentDescription = description },
-    ) {
-        val color = MaterialTheme.colorScheme.onSecondaryContainer
-        androidx.compose.foundation.Canvas(Modifier.size(26.dp)) {
-            val stroke = 2.5.dp.toPx()
-            val inset = stroke
-            val arcSize = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset)
-            // An almost full circle that starts at the top right and runs counter-clockwise...
-            drawArc(
-                color, startAngle = -50f, sweepAngle = -270f, useCenter = false,
-                topLeft = androidx.compose.ui.geometry.Offset(inset, inset), size = arcSize,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
-            )
-            // ...ending in an arrowhead at the top right.
-            val cx = size.width / 2
-            val cy = size.height / 2
-            val r = arcSize.width / 2
-            val angle = Math.toRadians(-50.0)
-            val tip = androidx.compose.ui.geometry.Offset(cx + (r * Math.cos(angle)).toFloat(), cy + (r * Math.sin(angle)).toFloat())
-            val head = Path().apply {
-                moveTo(tip.x, tip.y)
-                lineTo(tip.x - 7.dp.toPx(), tip.y - 1.dp.toPx())
-                lineTo(tip.x - 1.dp.toPx(), tip.y + 7.dp.toPx())
-                close()
-            }
-            drawPath(head, color)
         }
     }
 }
