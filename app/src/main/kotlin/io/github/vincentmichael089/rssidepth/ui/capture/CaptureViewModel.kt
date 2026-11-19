@@ -69,6 +69,12 @@ class CaptureViewModel(
         val result: ResultState?,
     )
 
+    /** Anonymous result id to internal device key. Never shown or stored; for tests only. */
+    private var keyById: Map<Int, String> = emptyMap()
+
+    /** The internal key behind a result id, so tests can compare estimates with the true devices. */
+    internal fun deviceKeyForId(id: Int): String? = keyById[id]
+
     private var snapshot: Snapshot? = null
     private var undoJob: Job? = null
     private var locationWanted = false
@@ -306,19 +312,26 @@ class CaptureViewModel(
         }
         // Located devices first (shallowest first), then the ones that could not be located.
         // Anonymous ids are assigned after sorting, so "Device 1" is the shallowest.
-        val located = report.estimates.filterIsInstance<DeviceEstimate.Estimated>().map { e ->
-            DeviceOutcome.Located(
+        val keyed = report.estimates.filterIsInstance<DeviceEstimate.Estimated>().map { e ->
+            e.deviceKey to DeviceOutcome.Located(
                 0, e.deviceKey in knownKeys, e.depthMeters, e.local, e.position, signals[e.deviceKey] ?: -100.0,
                 uncertaintyMeters = e.quality.uncertaintyMeters,
                 isBestFit = e.quality is EstimateQuality.BestFit,
             )
         }
+        val located = keyed.map { it.second }
         val failed = report.estimates.filterIsInstance<DeviceEstimate.Failed>()
-        val outcomes: List<DeviceOutcome> =
-            sortLocated(located).mapIndexed { i, d -> d.copy(id = i + 1) } +
-                failed.mapIndexed { i, f ->
-                    DeviceOutcome.Unresolved(located.size + i + 1, f.deviceKey in knownKeys, f.failure)
-                }
+        val ids = mutableMapOf<Int, String>()
+        val sortedLocated = sortLocated(located).mapIndexed { i, d ->
+            ids[i + 1] = keyed.first { it.second === d }.first
+            d.copy(id = i + 1)
+        }
+        val outcomes: List<DeviceOutcome> = sortedLocated +
+            failed.mapIndexed { i, f ->
+                ids[located.size + i + 1] = f.deviceKey
+                DeviceOutcome.Unresolved(located.size + i + 1, f.deviceKey in knownKeys, f.failure)
+            }
+        keyById = ids
         _state.update {
             it.copy(
                 problem = null,

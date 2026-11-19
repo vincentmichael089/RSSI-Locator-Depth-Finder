@@ -40,6 +40,8 @@ class DemoScenario(
      * shifted by this error, as in reality. 0 gives perfect fixes.
      */
     val gpsSigmaMeters: Double = DEFAULT_GPS_SIGMA_METERS,
+    /** Shifts all targets (used by the triangle-size sweep to centre them under the triangle). */
+    targetOffset: LocalPoint = LocalPoint(0.0, 0.0),
 ) {
     private val rng = Random(seed)
 
@@ -70,7 +72,7 @@ class DemoScenario(
         return gpsError
     }
 
-    val targets = listOf(
+    private val baseTargets = listOf(
         DemoTarget("demo-a", 3.0, 2.5, 1.5, isKnown = true, visibleAtPoints = setOf(0, 1, 2)),
         DemoTarget("demo-b", 5.0, 4.0, 3.0, isKnown = false, visibleAtPoints = setOf(0, 1, 2)),
         DemoTarget("demo-c", 2.0, 5.5, 5.0, isKnown = false, visibleAtPoints = setOf(0, 1, 2)),
@@ -79,6 +81,8 @@ class DemoScenario(
         // Seen at P3 only.
         DemoTarget("demo-t2", 1.0, 3.0, 4.0, isKnown = false, visibleAtPoints = setOf(2)),
     )
+
+    val targets = baseTargets.map { it.copy(east = it.east + targetOffset.east, north = it.north + targetOffset.north) }
 
     /** Which point is being recorded (or is next); the fake phone "stands" there. */
     fun point(): Int = currentPoint().coerceIn(0, 2)
