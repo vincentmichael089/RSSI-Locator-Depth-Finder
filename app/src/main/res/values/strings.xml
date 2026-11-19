@@ -12,7 +12,6 @@
     <string name="point_height_raise">Raise height offset of point %1$d</string>
     <string name="point_height_lower">Lower height offset of point %1$d</string>
 
-    <string name="action_compute">Show result</string>
     <string name="action_reset">Start over</string>
 
     <string name="result_title">Depth (assumed below)</string>
@@ -43,7 +42,7 @@
     <string name="known_toggle_title">Show my devices</string>
     <string name="known_toggle_reason">Mark devices paired with this phone in blue. Asks for Bluetooth permission.</string>
 
-    <string name="instructions">Walk to each point and press the button at the bottom. Stand still while it records. After point 3, press Show result.</string>
+    <string name="instructions">Walk to each point and press the button at the bottom. Stand still while it records. The result appears after point 3.</string>
 
     <string name="guide_title">How to use</string>
     <string name="guide_1">Finish all three points within about 5 minutes. Bluetooth addresses may change after that.</string>
@@ -53,7 +52,7 @@
 
     <string name="map_offline_mode">Offline mode</string>
     <string name="map_offline_note">No network is used. Saved map tiles and a meter grid are shown.</string>
-    <string name="map_hint">The map moves to your position when GPS is ready. Pan and zoom to choose an area to save.</string>
+    <string name="map_hint">The map moves to your position when GPS is ready.</string>
     <string name="map_zoom_in">Zoom in</string>
     <string name="map_zoom_out">Zoom out</string>
 
@@ -126,4 +125,6 @@
         <item quantity="other">points %1$s</item>
     </plurals>
     <string name="gps_ov_accuracy">Accuracy: %1$s</string>
+    <string name="points_cleared">Points cleared</string>
+    <string name="action_undo">Undo</string>
 </resources>

@@ -5,16 +5,16 @@ sealed interface PrimaryAction {
     /** Record point [pointIndex] (0-based). [again] is true when that point was recorded before. */
     data class Record(val pointIndex: Int, val again: Boolean) : PrimaryAction
 
-    /** All three points are recorded: the button computes the result. */
-    data object ShowResult : PrimaryAction
-
     /** A capture is running: the button is disabled and shows the seconds left. */
     data class Recording(val pointIndex: Int, val secondsLeft: Int) : PrimaryAction
 
     /** Signal readings are done and the point waits for GPS: the button is disabled. */
     data class WaitingForGps(val pointIndex: Int) : PrimaryAction
 
-    /** The result is shown: no primary button (the summary row covers this state). */
+    /**
+     * All three points are recorded and the result is shown (it is computed automatically when the
+     * third point completes, and again after a redo). There is no more recording to do.
+     */
     data object Done : PrimaryAction
 }
 
@@ -35,6 +35,6 @@ fun primaryAction(state: UiState): PrimaryAction {
     return if (next >= 0) {
         PrimaryAction.Record(next, again = state.points[next].hasBeenRecorded)
     } else {
-        PrimaryAction.ShowResult
+        PrimaryAction.Done // all recorded: the result is computed automatically
     }
 }

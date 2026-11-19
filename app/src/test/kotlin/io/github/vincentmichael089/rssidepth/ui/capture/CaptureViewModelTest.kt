@@ -114,10 +114,11 @@ class CaptureViewModelTest {
     fun gpsStopsAfterTheResultIsComputed() = runTest {
         val vm = vm()
         val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
-        for (i in 0..2) captureAt(vm, i, d)
+        captureAt(vm, 0, d)
+        captureAt(vm, 1, d)
         assertThat(location.activeCollectors).isEqualTo(1)
-        vm.onEvent(UiEvent.Compute)
-        runCurrent()
+        captureAt(vm, 2, d) // the result appears by itself and the GPS pauses
+        assertThat(vm.state.value.result).isNotNull()
         assertThat(location.activeCollectors).isEqualTo(0)
         assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Paused)
         // Starting over lets the screen wake the GPS again.
@@ -203,13 +204,16 @@ class CaptureViewModelTest {
     }
 
     @Test
-    fun changingHeightOffsetInvalidatesResult() = runTest {
+    fun changingHeightOffsetRecomputesTheShownResult() = runTest {
         val vm = vm()
         val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
         for (i in 0..2) captureAt(vm, i, d)
-        vm.onEvent(UiEvent.Compute)
+        val before = vm.state.value.result
+        assertThat(before).isNotNull()
         vm.onEvent(UiEvent.SetHeightOffset(2, 0.5))
-        assertThat(vm.state.value.result).isNull()
+        val after = vm.state.value.result
+        assertThat(after).isNotNull()
+        assertThat(after).isNotEqualTo(before) // the geometry changed, so the numbers did too
         assertThat(vm.state.value.points[2].heightOffsetMeters).isEqualTo(0.5)
     }
 
@@ -474,14 +478,12 @@ class CaptureViewModelTest {
         assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Record(1, again = false))
         captureAt(vm, 1, d)
         captureAt(vm, 2, d)
-        assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.ShowResult)
+        assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Done)
         vm.onEvent(UiEvent.RedoPoint(1))
         assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Record(1, again = true))
         captureAt(vm, 1, d)
-        assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.ShowResult)
-        vm.onEvent(UiEvent.Compute)
-        runCurrent()
         assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Done)
+        assertThat(vm.state.value.result).isNotNull()
         vm.onEvent(UiEvent.Reset)
         assertThat(primaryAction(vm.state.value)).isEqualTo(PrimaryAction.Record(0, again = false))
     }
@@ -608,5 +610,149 @@ class CaptureViewModelTest {
         assertThat(without.state.value.compassAvailable).isFalse()
         with.onEvent(UiEvent.Reset)
         assertThat(with.state.value.compassAvailable).isTrue()
+    }
+
+    // ---- Start over with Undo, and the automatic result --------------------------------------
+
+    @Test
+    fun theResultAppearsByItselfWhenPointThreeFinishes() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        captureAt(vm, 0, d)
+        captureAt(vm, 1, d)
+        assertThat(vm.state.value.result).isNull()
+        captureAt(vm, 2, d)
+        assertThat(vm.state.value.result).isNotNull()
+        assertThat(vm.state.value.result!!.devices).isNotEmpty()
+    }
+
+    @Test
+    fun theResultAlsoAppearsAfterAGpsWaitOnTheThirdPoint() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        captureAt(vm, 0, d)
+        captureAt(vm, 1, d)
+        vm.onEvent(UiEvent.StartCapture(2))
+        runCurrent()
+        scanner.devices.emit(ScannedDevice("a", -60, false))
+        advanceTimeBy(10_100) // no fix in the window: the point waits for GPS
+        runCurrent()
+        assertThat(vm.state.value.points[2].status).isEqualTo(PointStatus.WAITING_FOR_GPS)
+        assertThat(vm.state.value.result).isNull()
+        location.fixes.emit(GpsFix(projection.toGeo(spots[2]), 4.0))
+        runCurrent()
+        assertThat(vm.state.value.result).isNotNull()
+    }
+
+    @Test
+    fun redoingAPointAfterTheResultRecomputesWhenItCompletes() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        for (i in 0..2) captureAt(vm, i, d)
+        vm.onEvent(UiEvent.RedoPoint(1))
+        assertThat(vm.state.value.result).isNull()
+        captureAt(vm, 1, d)
+        assertThat(vm.state.value.result).isNotNull()
+    }
+
+    @Test
+    fun startOverClearsAtOnceAndOffersUndo() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        captureAt(vm, 0, d)
+        captureAt(vm, 1, d)
+        vm.onEvent(UiEvent.StartOver)
+        val s = vm.state.value
+        assertThat(s.points.all { it.status == PointStatus.EMPTY }).isTrue()
+        assertThat(s.result).isNull()
+        assertThat(s.undoAvailable).isTrue()
+    }
+
+    @Test
+    fun undoRestoresTheCaptureStateExactly() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0), "b" to Triple(8.0, 2.0, 2.0))
+        captureAt(vm, 0, d)
+        captureAt(vm, 1, d - "b")
+        val before = vm.state.value
+        vm.onEvent(UiEvent.StartOver)
+        vm.onEvent(UiEvent.UndoStartOver)
+        val after = vm.state.value
+        assertThat(after.points).isEqualTo(before.points)
+        assertThat(after.warnings).isEqualTo(before.warnings)
+        assertThat(after.undoAvailable).isFalse()
+        // The restored captures really work: finishing point 3 gives the same kind of result.
+        captureAt(vm, 2, d)
+        assertThat(vm.state.value.result).isNotNull()
+    }
+
+    @Test
+    fun undoRestoresAShownResultExactly() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        for (i in 0..2) captureAt(vm, i, d)
+        val result = vm.state.value.result
+        vm.onEvent(UiEvent.StartOver)
+        assertThat(vm.state.value.result).isNull()
+        vm.onEvent(UiEvent.UndoStartOver)
+        assertThat(vm.state.value.result).isEqualTo(result)
+        assertThat(vm.state.value.points.all { it.status == PointStatus.CAPTURED }).isTrue()
+        runCurrent()
+        assertThat(vm.state.value.gps).isEqualTo(GpsStatus.Paused) // the result is back, so the GPS pauses again
+    }
+
+    @Test
+    fun undoExpiresAfterFiveSeconds() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        captureAt(vm, 0, d)
+        vm.onEvent(UiEvent.StartOver)
+        advanceTimeBy(4_900)
+        assertThat(vm.state.value.undoAvailable).isTrue()
+        advanceTimeBy(200)
+        assertThat(vm.state.value.undoAvailable).isFalse()
+        vm.onEvent(UiEvent.UndoStartOver) // too late: nothing happens
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.EMPTY)
+    }
+
+    @Test
+    fun startOverWithNothingRecordedOffersNoUndo() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.StartOver)
+        assertThat(vm.state.value.undoAvailable).isFalse()
+    }
+
+    @Test
+    fun startingANewCaptureEndsTheUndoOffer() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        captureAt(vm, 0, d)
+        vm.onEvent(UiEvent.StartOver)
+        vm.onEvent(UiEvent.StartCapture(0))
+        runCurrent()
+        assertThat(vm.state.value.undoAvailable).isFalse()
+        vm.onEvent(UiEvent.UndoStartOver)
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.CAPTURING) // untouched by the late undo
+    }
+
+    @Test
+    fun aPlainResetDoesNotOfferUndo() = runTest {
+        val vm = vm()
+        captureAt(vm, 0, mapOf("a" to Triple(4.0, 3.0, 5.0)))
+        vm.onEvent(UiEvent.Reset)
+        assertThat(vm.state.value.undoAvailable).isFalse()
+    }
+
+    @Test
+    fun undoDuringARunningCaptureDoesNotResumeIt() = runTest {
+        val vm = vm()
+        val d = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        captureAt(vm, 0, d)
+        vm.onEvent(UiEvent.StartCapture(1))
+        runCurrent()
+        vm.onEvent(UiEvent.StartOver)
+        vm.onEvent(UiEvent.UndoStartOver)
+        assertThat(vm.state.value.points[0].status).isEqualTo(PointStatus.CAPTURED)
+        assertThat(vm.state.value.points[1].status).isEqualTo(PointStatus.EMPTY)
     }
 }

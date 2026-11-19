@@ -113,5 +113,5 @@ fun currentPointOf(state: UiState): Int = when (val a = primaryAction(state)) {
     is PrimaryAction.Record -> a.pointIndex
     is PrimaryAction.Recording -> a.pointIndex
     is PrimaryAction.WaitingForGps -> a.pointIndex
-    PrimaryAction.ShowResult, PrimaryAction.Done -> 2
+    PrimaryAction.Done -> 2
 }

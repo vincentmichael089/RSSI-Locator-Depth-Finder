@@ -35,6 +35,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.ui.graphics.Path
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -92,10 +99,24 @@ fun CaptureScreen(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val compact = widthClass == WindowWidthSizeClass.Compact || mapPane == null
     val action = primaryAction(state)
+
+    // "Points cleared" with Undo for as long as the ViewModel offers it (about 5 s).
+    val snackbarHostState = remember { SnackbarHostState() }
+    val clearedText = stringResource(R.string.points_cleared)
+    val undoLabel = stringResource(R.string.action_undo)
+    LaunchedEffect(state.undoAvailable) {
+        if (state.undoAvailable) {
+            val result = snackbarHostState.showSnackbar(clearedText, undoLabel, duration = SnackbarDuration.Indefinite)
+            if (result == SnackbarResult.ActionPerformed) onEvent(UiEvent.UndoStartOver)
+        } else {
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+    }
     Scaffold(
         modifier = modifier,
-        // Compact: the one capture button is pinned to the bottom of the screen.
-        bottomBar = { if (compact && action != PrimaryAction.Done) PrimaryBar(action, onCapture, onEvent) },
+        snackbarHost = { if (compact) SnackbarHost(snackbarHostState) },
+        // Compact: the bottom bar (Start over icon + the one capture button) is pinned to the screen bottom.
+        bottomBar = { if (compact) BottomBar(state, action, onCapture, onEvent) },
         topBar = {
             Column {
             TopAppBar(
@@ -133,7 +154,8 @@ fun CaptureScreen(
                     // Medium and expanded: the button sits at the bottom of the controls pane.
                     Column(Modifier.weight(1f).fillMaxSize()) {
                         controls(Modifier.weight(1f).verticalScroll(rememberScrollState()))
-                        if (action != PrimaryAction.Done) PrimaryBar(action, onCapture, onEvent)
+                        SnackbarHost(snackbarHostState)
+                        BottomBar(state, action, onCapture, onEvent)
                     }
                 }
             }
@@ -182,11 +204,6 @@ private fun Controls(
             PointsSummary(state, pointsExpanded) { pointsExpanded = !pointsExpanded }
         }
         if (!collapse || pointsExpanded) PointsCard(state, onEvent)
-        // Start over is deliberately separate from the primary button, far from where thumbs land.
-        OutlinedButton(
-            onClick = { onEvent(UiEvent.Reset) },
-            modifier = Modifier.fillMaxWidth().heightIn(min = CaptureButtonMinHeight),
-        ) { Text(stringResource(R.string.action_reset)) }
         if (!collapse) state.result?.let { ResultCard(it, selectedDeviceId, onSelectDevice, failuresExpandedInitially) }
     }
 }
@@ -248,31 +265,83 @@ private fun Banner(text: String, isError: Boolean) {
     }
 }
 
-/** The one capture button, pinned at the bottom. Disabled with progress text while recording. */
+/**
+ * The bottom bar. While recording: a small "Start over" icon button on the left (only once
+ * something is recorded) and the wide primary button on the right. After the result: one
+ * full-width "Start over" button.
+ */
 @Composable
-private fun PrimaryBar(action: PrimaryAction, onCapture: (Int) -> Unit, onEvent: (UiEvent) -> Unit) {
-    val (label, enabled, onClick) = when (action) {
-        is PrimaryAction.Record -> Triple(
-            stringResource(if (action.again) R.string.primary_record_again else R.string.primary_record, action.pointIndex + 1),
-            true,
-        ) { onCapture(action.pointIndex) }
-        PrimaryAction.ShowResult -> Triple(stringResource(R.string.action_compute), true) { onEvent(UiEvent.Compute) }
-        is PrimaryAction.Recording -> Triple(
-            stringResource(R.string.primary_recording, action.pointIndex + 1, action.secondsLeft), false,
-        ) {}
-        is PrimaryAction.WaitingForGps -> Triple(stringResource(R.string.primary_waiting_gps), false) {}
-        PrimaryAction.Done -> return
-    }
+private fun BottomBar(state: UiState, action: PrimaryAction, onCapture: (Int) -> Unit, onEvent: (UiEvent) -> Unit) {
     androidx.compose.material3.Surface(tonalElevation = 3.dp, shadowElevation = 3.dp) {
-        Button(
-            onClick = onClick,
-            enabled = enabled,
-            modifier = Modifier
+        Row(
+            Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .heightIn(min = CaptureButtonMinHeight),
-        ) { Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (action == PrimaryAction.Done) {
+                Button(
+                    onClick = { onEvent(UiEvent.StartOver) },
+                    modifier = Modifier.weight(1f).heightIn(min = CaptureButtonMinHeight),
+                ) { Text(stringResource(R.string.action_reset), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+            } else {
+                if (state.points.any { it.status != PointStatus.EMPTY }) StartOverIconButton { onEvent(UiEvent.StartOver) }
+                val (label, enabled, onClick) = when (action) {
+                    is PrimaryAction.Record -> Triple(
+                        stringResource(if (action.again) R.string.primary_record_again else R.string.primary_record, action.pointIndex + 1),
+                        true,
+                    ) { onCapture(action.pointIndex) }
+                    is PrimaryAction.Recording -> Triple(
+                        stringResource(R.string.primary_recording, action.pointIndex + 1, action.secondsLeft), false,
+                    ) {}
+                    is PrimaryAction.WaitingForGps -> Triple(stringResource(R.string.primary_waiting_gps), false) {}
+                    PrimaryAction.Done -> Triple("", false) {}
+                }
+                Button(
+                    onClick = onClick,
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f).heightIn(min = CaptureButtonMinHeight),
+                ) { Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+/** 56 dp icon button with a circular-arrow glyph (drawn, no icon library). Content description "Start over". */
+@Composable
+private fun StartOverIconButton(onClick: () -> Unit) {
+    val description = stringResource(R.string.action_reset)
+    androidx.compose.material3.FilledTonalIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(CaptureButtonMinHeight).semantics { contentDescription = description },
+    ) {
+        val color = MaterialTheme.colorScheme.onSecondaryContainer
+        androidx.compose.foundation.Canvas(Modifier.size(26.dp)) {
+            val stroke = 2.5.dp.toPx()
+            val inset = stroke
+            val arcSize = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset)
+            // An almost full circle that starts at the top right and runs counter-clockwise...
+            drawArc(
+                color, startAngle = -50f, sweepAngle = -270f, useCenter = false,
+                topLeft = androidx.compose.ui.geometry.Offset(inset, inset), size = arcSize,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke),
+            )
+            // ...ending in an arrowhead at the top right.
+            val cx = size.width / 2
+            val cy = size.height / 2
+            val r = arcSize.width / 2
+            val angle = Math.toRadians(-50.0)
+            val tip = androidx.compose.ui.geometry.Offset(cx + (r * Math.cos(angle)).toFloat(), cy + (r * Math.sin(angle)).toFloat())
+            val head = Path().apply {
+                moveTo(tip.x, tip.y)
+                lineTo(tip.x - 7.dp.toPx(), tip.y - 1.dp.toPx())
+                lineTo(tip.x - 1.dp.toPx(), tip.y + 7.dp.toPx())
+                close()
+            }
+            drawPath(head, color)
+        }
     }
 }
 

@@ -19,6 +19,8 @@ data class CaptureConfig(
     val staleFixMs: Long = 15_000,
     /** The my-location marker is drawn greyed when the newest fix is older than this. */
     val markerStaleMs: Long = 30_000,
+    /** How long "Start over" can be undone. */
+    val undoWindowMs: Long = 5_000,
     /** The fix a waiting point accepts must be at least this accurate (meters). */
     val goodFixMaxAccuracyMeters: Double = 50.0,
 )
@@ -134,6 +136,8 @@ data class UiState(
     val headingDegrees: Float? = null,
     /** Whether the phone has a compass sensor at all (decides if "follow heading" is offered). */
     val compassAvailable: Boolean = false,
+    /** True for a few seconds after "Start over": the snackbar offers Undo. */
+    val undoAvailable: Boolean = false,
 ) {
     val allCaptured: Boolean get() = points.all { it.status == PointStatus.CAPTURED }
     val capturing: Boolean
@@ -145,6 +149,12 @@ sealed interface UiEvent {
     data class SetHeightOffset(val pointIndex: Int, val meters: Double) : UiEvent
     data class RedoPoint(val pointIndex: Int) : UiEvent
     data object Reset : UiEvent
+
+    /** "Start over" with Undo: clears everything but keeps a snapshot for [CaptureConfig.undoWindowMs]. */
+    data object StartOver : UiEvent
+
+    /** Restores the snapshot taken by [StartOver], if it has not expired. */
+    data object UndoStartOver : UiEvent
 
     /** Wakes the GPS again after the result (the user tapped the paused chip). */
     data object ResumeGps : UiEvent

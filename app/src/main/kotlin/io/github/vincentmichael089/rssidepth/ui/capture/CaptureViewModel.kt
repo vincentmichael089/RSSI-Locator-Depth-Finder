@@ -60,6 +60,17 @@ class CaptureViewModel(
     private var gpsJob: Job? = null
     private var staleJob: Job? = null
     private var markerStaleJob: Job? = null
+
+    /** Everything "Start over" cleared, kept briefly so Undo can restore it exactly. */
+    private class Snapshot(
+        val captures: List<Capture?>,
+        val sessionStartMs: Long?,
+        val points: List<PointState>,
+        val result: ResultState?,
+    )
+
+    private var snapshot: Snapshot? = null
+    private var undoJob: Job? = null
     private var locationWanted = false
     private var gpsResumed = false
     private var lastFix: GpsFix? = null
@@ -73,6 +84,8 @@ class CaptureViewModel(
             is UiEvent.SetHeightOffset -> setHeightOffset(event.pointIndex, event.meters)
             is UiEvent.RedoPoint -> redo(event.pointIndex)
             UiEvent.Reset -> reset()
+            UiEvent.StartOver -> startOver()
+            UiEvent.UndoStartOver -> undoStartOver()
             UiEvent.ResumeGps -> {
                 gpsResumed = true
                 updateGps()
@@ -95,6 +108,7 @@ class CaptureViewModel(
 
     private fun startCapture(index: Int) {
         if (index !in 0..2 || _state.value.capturing) return
+        clearUndo()
         if (sessionStartMs == null) sessionStartMs = clock()
         locationWanted = true
         updateGps()
@@ -166,6 +180,8 @@ class CaptureViewModel(
             )
         }
         refreshWarnings()
+        // The third point finished (also after a GPS wait, or a redo after the result): show the result.
+        if (_state.value.allCaptured) compute()
     }
 
     /**
@@ -199,12 +215,12 @@ class CaptureViewModel(
     private fun setHeightOffset(index: Int, meters: Double) {
         if (index !in 0..2 || !meters.isFinite()) return
         updatePoint(index) { it.copy(heightOffsetMeters = meters) }
-        _state.update { it.copy(result = null) } // offsets change the geometry
-        updateGps()
+        recomputeOrClear() // offsets change the geometry
     }
 
     private fun redo(index: Int) {
         if (index !in 0..2) return
+        clearUndo()
         if (_state.value.points[index].let { it.status == PointStatus.CAPTURING || it.status == PointStatus.WAITING_FOR_GPS }) {
             captureJob?.cancel()
         }
@@ -215,7 +231,52 @@ class CaptureViewModel(
         updateGps()
     }
 
+    /** Clears everything like [reset], but keeps a snapshot for the undo window and offers Undo. */
+    private fun startOver() {
+        val st = _state.value
+        val anything = st.result != null || st.points.any { it.status != PointStatus.EMPTY }
+        if (!anything) return
+        val snap = Snapshot(captures.toList(), sessionStartMs, st.points, st.result)
+        reset()
+        snapshot = snap
+        _state.update { it.copy(undoAvailable = true) }
+        undoJob = viewModelScope.launch {
+            delay(config.undoWindowMs)
+            clearUndo()
+        }
+    }
+
+    private fun undoStartOver() {
+        val snap = snapshot ?: return
+        clearUndo()
+        captureJob?.cancel()
+        for (i in 0..2) captures[i] = snap.captures[i]
+        sessionStartMs = snap.sessionStartMs
+        _state.update {
+            it.copy(
+                // A capture that was still running when the user started over is not resumed.
+                points = snap.points.map { p ->
+                    if (p.status == PointStatus.CAPTURING || p.status == PointStatus.WAITING_FOR_GPS) {
+                        PointState(heightOffsetMeters = p.heightOffsetMeters, hasBeenRecorded = p.hasBeenRecorded)
+                    } else p
+                },
+                result = snap.result,
+                problem = null,
+            )
+        }
+        refreshWarnings()
+        updateGps()
+    }
+
+    private fun clearUndo() {
+        undoJob?.cancel()
+        undoJob = null
+        snapshot = null
+        if (_state.value.undoAvailable) _state.update { it.copy(undoAvailable = false) }
+    }
+
     private fun reset() {
+        clearUndo()
         gpsResumed = false
         captureJob?.cancel()
         captures.fill(null)
@@ -286,8 +347,18 @@ class CaptureViewModel(
         } catch (e: IllegalArgumentException) {
             return
         }
-        _state.update { it.copy(calibration = model, result = null) }
-        updateGps()
+        _state.update { it.copy(calibration = model) }
+        recomputeOrClear()
+    }
+
+    /** After an input changed: recompute the shown result when everything is recorded, else drop it. */
+    private fun recomputeOrClear() {
+        if (_state.value.allCaptured && !_state.value.capturing) {
+            compute()
+        } else {
+            _state.update { it.copy(result = null) }
+            updateGps()
+        }
     }
 
     /** GPS runs while the screen wants it and no final result exists yet (or the user resumed it). */

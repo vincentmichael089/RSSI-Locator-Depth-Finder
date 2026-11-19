@@ -87,20 +87,10 @@ private val redoState = UiState(
     points = listOf(captured.copy(hasBeenRecorded = true), PointState(heightOffsetMeters = 1.5, hasBeenRecorded = true), captured.copy(hasBeenRecorded = true)),
 )
 
-// All three recorded, result not computed yet: the button says "Show result".
-private val readyState = UiState(
-    gps = GpsStatus.Ready(4.0),
-    points = listOf(
-        captured.copy(hasBeenRecorded = true),
-        captured.copy(heightOffsetMeters = 1.5, hasBeenRecorded = true),
-        captured.copy(heightOffsetMeters = -1.0, hasBeenRecorded = true),
-    ),
-)
-
 private val capturingState = UiState(
     headingDegrees = 30f,
     gps = GpsStatus.Searching(7),
-    points = listOf(PointState(PointStatus.CAPTURING, 0.45f, liveDeviceCount = 3, secondsLeft = 6), PointState(), PointState()),
+    points = listOf(captured, PointState(PointStatus.CAPTURING, 0.45f, liveDeviceCount = 3, secondsLeft = 6), PointState()),
 )
 
 private val resultState = UiState(
@@ -265,17 +255,6 @@ fun WaitingGpsSmall() = Host(waitingState, dark = androidx.compose.foundation.is
 @PreviewTest @SmallPhoneBothThemes @Composable
 fun RedoSmall() = Host(redoState, dark = androidx.compose.foundation.isSystemInDarkTheme())
 
-// "Show result" at every size: bottom bar on phones, bottom of the controls pane on wide screens.
-@PreviewTest @LightDevices @Composable
-fun ReadyLight() = Host(readyState, dark = false)
-
-@PreviewTest @DarkDevices @Composable
-fun ReadyDark() = Host(readyState, dark = true)
-
-// Tall viewports show the point rows themselves.
-@PreviewTest @TallPhone @Composable
-fun ReadyTall() = Host(readyState, dark = androidx.compose.foundation.isSystemInDarkTheme())
-
 @PreviewTest @TallPhone @Composable
 fun CapturingTall() = Host(capturingState, dark = androidx.compose.foundation.isSystemInDarkTheme())
 
@@ -382,3 +361,28 @@ fun ManyDevicesFailuresOpen() = Host(manyDevicesState, dark = false, failuresExp
 // The demo banner on every size: it pushes the map down; the button stack stays above the attribution.
 @PreviewTest @LightDevices @Composable
 fun DemoDevices() = Host(partialState.copy(headingDegrees = 30f), dark = false, demo = true)
+
+// "Points cleared" with Undo after Start over, above the bottom bar (the real host is a SnackbarHost).
+@Composable
+private fun SnackbarState(dark: Boolean) {
+    GemasTheme(darkTheme = dark) {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+            CaptureScreen(
+                state = emptyState, widthClass = widthClassForScreen(), permissionDenied = false,
+                onCapture = {}, onToggleKnown = {}, onEvent = {}, mapPane = fakeMap, modifier = Modifier.fillMaxSize(),
+            )
+            androidx.compose.material3.Snackbar(
+                Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 8.dp, bottom = 88.dp),
+                action = {
+                    androidx.compose.material3.TextButton(
+                        onClick = {},
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.SnackbarDefaults.actionColor),
+                    ) { Text("Undo") }
+                },
+            ) { Text("Points cleared") }
+        }
+    }
+}
+
+@PreviewTest @SmallPhoneBothThemes @Composable
+fun UndoSnackbar() = SnackbarState(dark = androidx.compose.foundation.isSystemInDarkTheme())

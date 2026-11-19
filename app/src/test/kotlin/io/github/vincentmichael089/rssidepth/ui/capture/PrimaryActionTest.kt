@@ -25,8 +25,8 @@ class PrimaryActionTest {
     }
 
     @Test
-    fun showsResultWhenAllThreeAreRecorded() {
-        assertThat(primaryAction(state(captured, captured, captured))).isEqualTo(PrimaryAction.ShowResult)
+    fun allThreeRecordedMeansDoneBecauseTheResultIsAutomatic() {
+        assertThat(primaryAction(state(captured, captured, captured))).isEqualTo(PrimaryAction.Done)
     }
 
     @Test
