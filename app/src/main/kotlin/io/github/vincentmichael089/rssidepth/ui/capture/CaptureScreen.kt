@@ -84,6 +84,7 @@ fun CaptureScreen(
     mapPane: (@Composable (Modifier, Boolean) -> Unit)? = null,
     mapSettings: (@Composable () -> Unit)? = null,
     pointsExpandedInitially: Boolean = false,
+    failuresExpandedInitially: Boolean = false,
     demoAvailable: Boolean = false,
     demoActive: Boolean = false,
     onDemoChange: (Boolean) -> Unit = {},
@@ -117,7 +118,7 @@ fun CaptureScreen(
         val controls: @Composable (Modifier) -> Unit = { m ->
             Controls(
                 state, permissionDenied, onCapture, onEvent, selectedDeviceId, onSelectDevice,
-                widthClass == WindowWidthSizeClass.Compact, pointsExpandedInitially, m,
+                widthClass == WindowWidthSizeClass.Compact, pointsExpandedInitially, failuresExpandedInitially, m,
             )
         }
         Column(Modifier.padding(padding)) {
@@ -167,6 +168,7 @@ private fun Controls(
     onSelectDevice: (Int?) -> Unit,
     compact: Boolean,
     pointsExpandedInitially: Boolean,
+    failuresExpandedInitially: Boolean,
     modifier: Modifier,
 ) {
     val collapse = shouldCollapsePoints(compact, state.result != null)
@@ -175,7 +177,7 @@ private fun Controls(
         if (!collapse) Text(stringResource(R.string.instructions), style = MaterialTheme.typography.bodyLarge)
         Banners(state, permissionDenied)
         // Collapsed: the result sits right under the map and the points are one expandable row.
-        if (collapse) state.result?.let { ResultCard(it, selectedDeviceId, onSelectDevice) }
+        if (collapse) state.result?.let { ResultCard(it, selectedDeviceId, onSelectDevice, failuresExpandedInitially) }
         if (collapse) {
             PointsSummary(state, pointsExpanded) { pointsExpanded = !pointsExpanded }
         }
@@ -185,7 +187,7 @@ private fun Controls(
             onClick = { onEvent(UiEvent.Reset) },
             modifier = Modifier.fillMaxWidth().heightIn(min = CaptureButtonMinHeight),
         ) { Text(stringResource(R.string.action_reset)) }
-        if (!collapse) state.result?.let { ResultCard(it, selectedDeviceId, onSelectDevice) }
+        if (!collapse) state.result?.let { ResultCard(it, selectedDeviceId, onSelectDevice, failuresExpandedInitially) }
     }
 }
 
@@ -347,11 +349,11 @@ private fun HeightStepper(index: Int, offsetMeters: Double, onEvent: (UiEvent) -
 }
 
 @Composable
-private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -> Unit) {
+private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -> Unit, failuresExpandedInitially: Boolean) {
     val fmt = LocalUnitFormatter.current
     val located = result.devices.filterIsInstance<DeviceOutcome.Located>()
     val unresolved = result.devices.filterIsInstance<DeviceOutcome.Unresolved>()
-    var failuresExpanded by rememberSaveable { mutableStateOf(false) }
+    var failuresExpanded by rememberSaveable { mutableStateOf(failuresExpandedInitially) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.result_title), style = MaterialTheme.typography.titleMedium)
@@ -416,8 +418,14 @@ private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -
 @Composable
 private fun failureGroupText(g: FailureGroup): String {
     val base = when (val f = g.failure) {
-        is DeviceFailure.MissingAtPoints ->
-            pluralStringResource(R.plurals.result_group_missing, g.count, g.count, f.points.joinToString(", "))
+        is DeviceFailure.MissingAtPoints -> stringResource(
+            R.string.result_group_missing,
+            pluralStringResource(R.plurals.phrase_devices, g.count, g.count),
+            pluralStringResource(
+                R.plurals.phrase_points, f.points.distinct().size,
+                joinPointNumbers(f.points, stringResource(R.string.list_and)),
+            ),
+        )
         is DeviceFailure.Geometry, DeviceFailure.Impossible -> pluralStringResource(R.plurals.result_group_geometry, g.count, g.count)
     }
     return if (g.knownCount > 0) base + " " + stringResource(R.string.result_group_known, g.knownCount) else base

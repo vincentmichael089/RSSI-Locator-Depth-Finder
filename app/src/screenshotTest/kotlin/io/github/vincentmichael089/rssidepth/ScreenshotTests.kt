@@ -188,7 +188,7 @@ private val fakeMap: @Composable (Modifier, Boolean) -> Unit = { modifier, fill 
 private val LocalPreviewState = androidx.compose.runtime.staticCompositionLocalOf { UiState() }
 
 @Composable
-private fun Host(state: UiState, dark: Boolean, pointsExpanded: Boolean = false, demo: Boolean = false) {
+private fun Host(state: UiState, dark: Boolean, pointsExpanded: Boolean = false, demo: Boolean = false, failuresExpanded: Boolean = false) {
     GemasTheme(darkTheme = dark) {
         androidx.compose.runtime.CompositionLocalProvider(LocalPreviewState provides state) {
         CaptureScreen(
@@ -200,6 +200,7 @@ private fun Host(state: UiState, dark: Boolean, pointsExpanded: Boolean = false,
             onEvent = {},
             selectedDeviceId = 1,
             pointsExpandedInitially = pointsExpanded,
+            failuresExpandedInitially = failuresExpanded,
             demoAvailable = demo,
             demoActive = demo,
             mapPane = fakeMap,
@@ -357,3 +358,10 @@ annotation class DemoLandscape
 
 @PreviewTest @DemoLandscape @Composable
 fun DemoLandscapeState() = Host(partialState.copy(headingDegrees = 30f), dark = false, demo = true)
+
+// The grouped failures expanded: "lost at point 2", "points 1 and 2", plural-aware counts.
+@Preview(name = "very tall phone failures", device = "spec:width=360dp,height=2600dp,dpi=420")
+annotation class VeryTallFailures
+
+@PreviewTest @VeryTallFailures @Composable
+fun ManyDevicesFailuresOpen() = Host(manyDevicesState, dark = false, failuresExpanded = true)

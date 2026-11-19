@@ -94,10 +94,6 @@
         <item quantity="one">%1$d device could not be located</item>
         <item quantity="other">%1$d devices could not be located</item>
     </plurals>
-    <plurals name="result_group_missing">
-        <item quantity="one">%1$d device lost at point %2$s. Redo the capture.</item>
-        <item quantity="other">%1$d devices lost at point %2$s. Redo the capture.</item>
-    </plurals>
     <plurals name="result_group_geometry">
         <item quantity="one">%1$d device cannot be calculated from these readings. Walk a wider triangle.</item>
         <item quantity="other">%1$d devices cannot be calculated from these readings. Walk a wider triangle.</item>
@@ -119,4 +115,14 @@
     <string name="compass_follow">North arrow. The map follows the compass heading. Tap for north-up.</string>
     <string name="map_cache_note">Map areas you view while online are kept for offline use. Before going into the field, open and zoom around the area while you still have internet.</string>
     <string name="result_best_fit">Best fit of noisy readings</string>
+    <string name="list_and">and</string>
+    <string name="result_group_missing">%1$s lost at %2$s. Redo the capture.</string>
+    <plurals name="phrase_devices">
+        <item quantity="one">%1$d device</item>
+        <item quantity="other">%1$d devices</item>
+    </plurals>
+    <plurals name="phrase_points">
+        <item quantity="one">point %1$s</item>
+        <item quantity="other">points %1$s</item>
+    </plurals>
 </resources>
