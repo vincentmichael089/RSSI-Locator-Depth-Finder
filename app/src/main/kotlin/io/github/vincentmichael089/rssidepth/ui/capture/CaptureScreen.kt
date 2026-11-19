@@ -96,6 +96,7 @@ fun CaptureScreen(
         // Compact: the one capture button is pinned to the bottom of the screen.
         bottomBar = { if (compact && action != PrimaryAction.Done) PrimaryBar(action, onCapture, onEvent) },
         topBar = {
+            Column {
             TopAppBar(
                 title = {
                     Text(stringResource(R.string.screen_title), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -108,6 +109,9 @@ fun CaptureScreen(
                     ) { SettingsGearIcon(MaterialTheme.colorScheme.onSurface) }
                 },
             )
+            // In the top bar slot the banner takes layout space: everything below is pushed down.
+            if (demoActive) DemoBanner()
+            }
         },
     ) { padding ->
         val controls: @Composable (Modifier) -> Unit = { m ->
@@ -117,7 +121,6 @@ fun CaptureScreen(
             )
         }
         Column(Modifier.padding(padding)) {
-            if (demoActive) DemoBanner()
             if (compact) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     mapPane?.invoke(Modifier.fillMaxWidth(), false)

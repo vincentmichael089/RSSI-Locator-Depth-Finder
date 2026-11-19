@@ -81,8 +81,11 @@ private val MapButtonSize = 56.dp
 private fun compactMapHeight(): androidx.compose.ui.unit.Dp =
     (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.6f).dp.coerceIn(320.dp, 560.dp)
 
-/** Smallest map that still fits arrow, three buttons, legend and scale bar without touching. */
-private val MapHeightMin = 340.dp
+/** Smallest map that still fits the compass, three compact buttons, the dots-only legend and the scale bar. */
+private val MapHeightMin = 280.dp
+
+/** Below this map height the buttons shrink to 48 dp and the legend to its dots. */
+private val ShortMapHeight = 360.dp
 
 /** Before anything is known: a world view (zoom 3) with an explanatory hint on top of it. */
 private const val DEFAULT_ZOOM = 3.0
@@ -342,9 +345,13 @@ fun MapPaneLayout(
     mapContent: @Composable BoxScope.() -> Unit,
 ) {
     val fmt = LocalUnitFormatter.current
-    Box(
+    androidx.compose.foundation.layout.BoxWithConstraints(
         (if (fillHeight) modifier.heightIn(min = MapHeightMin) else modifier.height(compactMapHeight())).clipToBounds(),
     ) {
+        // A short map (landscape phone, demo banner on top) gets smaller buttons and a dots-only
+        // legend, so nothing overlaps the right-hand column.
+        val shortMap = maxHeight < ShortMapHeight
+        val buttonSize = if (shortMap) 48.dp else MapButtonSize
         mapContent()
         GpsStatusOverlay(
             state.gps, onGpsClick,
@@ -352,9 +359,9 @@ fun MapPaneLayout(
         )
         CompassButton(mode, orientationDegrees, state.compassAvailable, onCompassClick, Modifier.align(Alignment.TopEnd).padding(8.dp))
         Column(Modifier.align(Alignment.CenterEnd).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ZoomButton("+", stringResource(R.string.map_zoom_in), onZoomIn)
-            ZoomButton("\u2212", stringResource(R.string.map_zoom_out), onZoomOut)
-            MyLocationButton(onMyLocation)
+            ZoomButton("+", stringResource(R.string.map_zoom_in), buttonSize, onZoomIn)
+            ZoomButton("\u2212", stringResource(R.string.map_zoom_out), buttonSize, onZoomOut)
+            MyLocationButton(buttonSize, onMyLocation)
         }
         // Bottom-left, above the scale bar: the message, the selected position or the hint.
         val callout: String? = when {
@@ -373,7 +380,7 @@ fun MapPaneLayout(
                 shape = MaterialTheme.shapes.small,
             ) { Text(it, Modifier.padding(8.dp), style = MaterialTheme.typography.bodyMedium) }
         }
-        MapLegend(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = LegendBottomInset))
+        MapLegend(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = LegendBottomInset), forceDotsOnly = shortMap)
     }
 }
 
@@ -437,8 +444,8 @@ fun GpsStatusOverlay(status: GpsStatus, onClick: () -> Unit, modifier: Modifier 
  * it stays small on the map.
  */
 @Composable
-private fun MapLegend(modifier: Modifier) {
-    val dotsOnly = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
+private fun MapLegend(modifier: Modifier, forceDotsOnly: Boolean) {
+    val dotsOnly = forceDotsOnly || androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
     val full = stringResource(R.string.legend_known) + ", " + stringResource(R.string.legend_unknown)
     Surface(
         modifier.semantics { contentDescription = full },
@@ -470,11 +477,11 @@ private fun LegendItem(isKnown: Boolean, text: String) {
 
 /** A crosshair button: centres the map on the latest GPS position. 56 dp, like the zoom buttons. */
 @Composable
-private fun MyLocationButton(onClick: () -> Unit) {
+private fun MyLocationButton(buttonSize: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     val description = stringResource(R.string.my_location)
     FilledTonalButton(
         onClick = onClick,
-        modifier = Modifier.size(MapButtonSize).semantics { contentDescription = description },
+        modifier = Modifier.size(buttonSize).semantics { contentDescription = description },
         contentPadding = PaddingValues(0.dp),
     ) {
         val color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -494,10 +501,10 @@ private fun MyLocationButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun ZoomButton(symbol: String, description: String, onClick: () -> Unit) {
+private fun ZoomButton(symbol: String, description: String, buttonSize: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     FilledTonalButton(
         onClick = onClick,
-        modifier = Modifier.size(MapButtonSize).semantics { contentDescription = description },
+        modifier = Modifier.size(buttonSize).semantics { contentDescription = description },
         contentPadding = PaddingValues(0.dp),
     ) { Text(symbol, style = MaterialTheme.typography.titleLarge) }
 }

@@ -350,3 +350,10 @@ annotation class CompassPreviews
 
 @PreviewTest @CompassPreviews @Composable
 fun CompassButtons() = CompassStates(dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+// Demo state in landscape too: the banner pushes the map down instead of covering its overlays.
+@Preview(name = "demo landscape", device = "spec:width=891dp,height=411dp,dpi=420")
+annotation class DemoLandscape
+
+@PreviewTest @DemoLandscape @Composable
+fun DemoLandscapeState() = Host(partialState.copy(headingDegrees = 30f), dark = false, demo = true)
