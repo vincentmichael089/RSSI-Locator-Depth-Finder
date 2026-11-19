@@ -68,9 +68,7 @@ import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
-import org.osmdroid.tileprovider.cachemanager.CacheManager
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.BoundingBox
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
@@ -93,36 +91,16 @@ private const val CAPTURE_ZOOM = 18.0
 private const val MESSAGE_MILLIS = 3_000L
 private const val NORTH_ANIMATION_MS = 300
 
-sealed interface SaveStatus {
-    data object Idle : SaveStatus
-    data class Saving(val percent: Int) : SaveStatus
-    data object Done : SaveStatus
-    data object Failed : SaveStatus
-    data object TooLarge : SaveStatus
-}
-
-/**
- * Connects the map to the controls: the map registers its view here and the "Save this area"
- * button in the controls pane uses it. Keeps the map pane free of buttons, so nothing can overlap.
- */
-@Stable
-class MapHandle {
-    internal var mapView: MapView? = null
-    var saveStatus by mutableStateOf<SaveStatus>(SaveStatus.Idle)
-        private set
-
-    fun saveArea(context: Context) {
-        val view = mapView
-        if (view == null) saveStatus = SaveStatus.Failed else saveArea(context, view) { saveStatus = it }
-    }
-}
+/** osmdroid tile cache limits: trimmed down to 180 MB once 200 MB is exceeded. */
+internal const val TILE_CACHE_MAX_BYTES = 200L * 1024 * 1024
+internal const val TILE_CACHE_TRIM_BYTES = 180L * 1024 * 1024
 
 private var osmdroidConfigured = false
 
 /**
  * osmdroid configuration: private storage, bounded cache and the policy-compliant user agent.
  * Idempotent. Called from [io.github.vincentmichael089.rssidepth.RssiDepthApp] before any MapView
- * exists; the tile downloader of the view and the one used by "Save this area" both read this value.
+ * exists; the map view's tile downloader reads this value.
  */
 internal fun configureOsmdroid(context: Context) {
     if (osmdroidConfigured) return
@@ -132,8 +110,9 @@ internal fun configureOsmdroid(context: Context) {
     val base = File(context.filesDir, "osmdroid")
     config.osmdroidBasePath = base
     config.osmdroidTileCache = File(base, "tiles")
-    config.tileFileSystemCacheMaxBytes = 50L * 1024 * 1024
-    config.tileFileSystemCacheTrimBytes = 40L * 1024 * 1024
+    // Passive cache of the tiles the user has viewed: up to about 200 MB in private storage.
+    config.tileFileSystemCacheMaxBytes = TILE_CACHE_MAX_BYTES
+    config.tileFileSystemCacheTrimBytes = TILE_CACHE_TRIM_BYTES
     osmdroidConfigured = true
 }
 
@@ -146,7 +125,6 @@ internal fun configureOsmdroid(context: Context) {
 @Composable
 fun MapPane(
     state: UiState,
-    handle: MapHandle,
     selectedDeviceId: Int?,
     onSelectDevice: (Int?) -> Unit,
     onEvent: (UiEvent) -> Unit,
@@ -222,8 +200,6 @@ fun MapPane(
             },
         ).also { mapView.overlays.add(it) }
     }
-    handle.mapView = mapView
-
     fun applyOrientation(degrees: Double) {
         orientationSet[0] = MapRotation.normalize(degrees)
         mapView.mapOrientation = degrees.toFloat()
@@ -265,7 +241,6 @@ fun MapPane(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            if (handle.mapView === mapView) handle.mapView = null
             mapView.onDetach()
         }
     }
@@ -569,16 +544,17 @@ fun CompassButton(
     }
 }
 
-/** Offline switch with a visible label, and "Save this area". Lives in the controls, not on the map. */
+/**
+ * Offline switch with a visible label, and an explanation of how maps are kept for offline use.
+ * There is deliberately no "download this area" button: the public OSM tile servers do not allow
+ * bulk downloads or prefetching, so only tiles the user has actually viewed are cached.
+ */
 @Composable
 fun MapSettings(
     offline: Boolean,
-    handle: MapHandle,
     onOffline: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val status = handle.saveStatus
     Card(modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -592,51 +568,7 @@ fun MapSettings(
                 }
                 Switch(checked = offline, onCheckedChange = onOffline)
             }
-            Button(
-                onClick = { handle.saveArea(context) },
-                enabled = !offline && status !is SaveStatus.Saving,
-                modifier = Modifier.fillMaxWidth().heightIn(min = MapButtonSize),
-            ) { Text(stringResource(R.string.map_save_area)) }
-            val text = when (status) {
-                SaveStatus.Idle -> null
-                is SaveStatus.Saving -> stringResource(R.string.map_saving, status.percent)
-                SaveStatus.Done -> stringResource(R.string.map_saved)
-                SaveStatus.Failed -> stringResource(R.string.map_save_failed)
-                SaveStatus.TooLarge -> stringResource(R.string.map_save_too_large)
-            }
-            text?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            Text(stringResource(R.string.map_cache_note), style = MaterialTheme.typography.bodyMedium)
         }
-    }
-}
-
-/** Pre-downloads a small zone around the map centre. Small on purpose: OSM tile usage policy. */
-private fun saveArea(context: Context, mapView: MapView, report: (SaveStatus) -> Unit) {
-    val c = mapView.mapCenter
-    val box = MapMath.boundingBox(GeoPoint(c.latitude.coerceIn(-90.0, 90.0), c.longitude.coerceIn(-180.0, 180.0)), MapMath.SAVE_RADIUS_METERS)
-    if (MapMath.tileCount(box, MapMath.SAVE_ZOOM_MIN, MapMath.SAVE_ZOOM_MAX) > MapMath.SAVE_MAX_TILES) {
-        report(SaveStatus.TooLarge)
-        return
-    }
-    try {
-        report(SaveStatus.Saving(0))
-        CacheManager(mapView).downloadAreaAsyncNoUI(
-            context,
-            BoundingBox(box.north, box.east, box.south, box.west),
-            MapMath.SAVE_ZOOM_MIN,
-            MapMath.SAVE_ZOOM_MAX,
-            object : CacheManager.CacheManagerCallback {
-                private var total = 1
-                override fun onTaskComplete() = report(SaveStatus.Done)
-                override fun onTaskFailed(errors: Int) = report(SaveStatus.Failed)
-                override fun updateProgress(progress: Int, currentZoomLevel: Int, zoomMin: Int, zoomMax: Int) =
-                    report(SaveStatus.Saving((progress * 100 / total.coerceAtLeast(1)).coerceIn(0, 100)))
-                override fun downloadStarted() = Unit
-                override fun setPossibleTilesInArea(total: Int) {
-                    this.total = total
-                }
-            },
-        )
-    } catch (e: Exception) {
-        report(SaveStatus.Failed)
     }
 }

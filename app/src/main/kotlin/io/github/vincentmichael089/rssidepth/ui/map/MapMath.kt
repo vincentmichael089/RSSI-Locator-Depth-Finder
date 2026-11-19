@@ -16,9 +16,6 @@ import kotlin.math.sin
 import kotlin.math.sinh
 import kotlin.math.tan
 
-/** Axis-aligned geographic box. */
-data class GeoBounds(val north: Double, val south: Double, val east: Double, val west: Double)
-
 /** Dot position on screen before overlap handling. */
 data class DotInput(val id: Int, val x: Float, val y: Float)
 
@@ -44,60 +41,11 @@ data class LabelBox(val x: Float, val y: Float, val width: Float, val height: Fl
 
 /** Pure geometry for the map overlay and for the "Save this area" plan. No Android types. */
 object MapMath {
-    /** Save-area policy: small zone only, in line with the OSM tile usage policy. */
-    const val SAVE_RADIUS_METERS = 300.0
-    const val SAVE_ZOOM_MIN = 15
-    const val SAVE_ZOOM_MAX = 18
-    const val SAVE_MAX_TILES = 250
-
     /** Largest 1, 2 or 5 times a power of ten that is at most [maxMeters]; 0 for invalid input. */
     fun niceLength(maxMeters: Double): Double {
         if (!maxMeters.isFinite() || maxMeters <= 0.0) return 0.0
         val pow = 10.0.pow(floor(log10(maxMeters)))
         return listOf(5.0, 2.0, 1.0).map { it * pow }.first { it <= maxMeters * (1 + 1e-12) }
-    }
-
-    /** Box of +/- [radiusMeters] around [center], clamped to valid latitudes. */
-    fun boundingBox(center: GeoPoint, radiusMeters: Double): GeoBounds {
-        val projection = LocalProjection(GeoPoint(center.latitude.coerceIn(-85.0, 85.0), center.longitude))
-        val ne = projection.toGeo(LocalPoint(radiusMeters, radiusMeters))
-        val sw = projection.toGeo(LocalPoint(-radiusMeters, -radiusMeters))
-        return GeoBounds(
-            north = ne.latitude.coerceAtMost(MAX_MERCATOR_LAT),
-            south = sw.latitude.coerceAtLeast(-MAX_MERCATOR_LAT),
-            east = ne.longitude,
-            west = sw.longitude,
-        )
-    }
-
-    /** Number of slippy-map tiles covering [box] for zoom levels [zoomMin]..[zoomMax]. */
-    fun tileCount(box: GeoBounds, zoomMin: Int, zoomMax: Int): Int {
-        var total = 0
-        for (z in zoomMin..zoomMax) {
-            val n = 1 shl z
-            val yTop = tileY(box.north, z)
-            val yBottom = tileY(box.south, z)
-            val rows = abs(yBottom - yTop) + 1
-            val xWest = tileX(box.west, z)
-            val xEast = tileX(box.east, z)
-            val cols = if (xWest <= xEast) xEast - xWest + 1 else (n - xWest) + (xEast + 1) // antimeridian
-            total += rows * cols
-        }
-        return total
-    }
-
-    private const val MAX_MERCATOR_LAT = 85.0511
-
-    private fun tileX(lon: Double, z: Int): Int {
-        val n = 1 shl z
-        return floor((lon + 180.0) / 360.0 * n).toInt().coerceIn(0, n - 1)
-    }
-
-    private fun tileY(lat: Double, z: Int): Int {
-        val n = 1 shl z
-        val rad = Math.toRadians(lat.coerceIn(-MAX_MERCATOR_LAT, MAX_MERCATOR_LAT))
-        val y = (1.0 - ln(tan(rad) + 1.0 / cos(rad)) / PI) / 2.0 * n
-        return floor(y).toInt().coerceIn(0, n - 1)
     }
 
     /**

@@ -53,11 +53,6 @@
 
     <string name="map_offline_mode">Offline mode</string>
     <string name="map_offline_note">No network is used. Saved map tiles and a meter grid are shown.</string>
-    <string name="map_save_area">Save this area</string>
-    <string name="map_saving">Saving map area, %1$d%%</string>
-    <string name="map_saved">Map area saved.</string>
-    <string name="map_save_failed">Could not save the map area. Check the connection.</string>
-    <string name="map_save_too_large">Area too large to save.</string>
     <string name="map_hint">The map moves to your position when GPS is ready. Pan and zoom to choose an area to save.</string>
     <string name="map_zoom_in">Zoom in</string>
     <string name="map_zoom_out">Zoom out</string>
@@ -122,4 +117,5 @@
     <string name="compass_north_up">North arrow. The map is north-up. Tap to follow the compass heading.</string>
     <string name="compass_north_up_only">North arrow. The map is north-up.</string>
     <string name="compass_follow">North arrow. The map follows the compass heading. Tap for north-up.</string>
+    <string name="map_cache_note">Map areas you view while online are kept for offline use. Before going into the field, open and zoom around the area while you still have internet.</string>
 </resources>

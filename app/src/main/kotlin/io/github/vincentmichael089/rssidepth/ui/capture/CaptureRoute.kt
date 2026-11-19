@@ -19,7 +19,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.vincentmichael089.rssidepth.R
 import io.github.vincentmichael089.rssidepth.demo.DemoHook
 import io.github.vincentmichael089.rssidepth.demo.NoDemoHook
-import io.github.vincentmichael089.rssidepth.ui.map.MapHandle
 import io.github.vincentmichael089.rssidepth.ui.map.MapPane
 import io.github.vincentmichael089.rssidepth.ui.map.MapSettings
 
@@ -47,7 +46,6 @@ fun CaptureRoute(
     var showReason by rememberSaveable { mutableStateOf(false) }
     var denied by rememberSaveable { mutableStateOf(false) }
     var selectedDevice by rememberSaveable { mutableStateOf<Int?>(null) }
-    val mapHandle = remember { MapHandle() }
 
     fun perform(action: Int) {
         when (action) {
@@ -113,13 +111,13 @@ fun CaptureRoute(
         onSelectDevice = { selectedDevice = it },
         mapPane = if (showMap) { m, fill ->
             MapPane(
-                state, mapHandle, selectedDevice, { selectedDevice = it }, viewModel::onEvent,
+                state, selectedDevice, { selectedDevice = it }, viewModel::onEvent,
                 onGpsClick = { if (state.gps == GpsStatus.Paused) viewModel.onEvent(UiEvent.ResumeGps) else request(ACTION_GPS) },
                 fillHeight = fill, modifier = m,
             )
         } else null,
         mapSettings = if (showMap) {
-            { MapSettings(state.offlineMode, mapHandle, { viewModel.onEvent(UiEvent.SetOfflineMode(it)) }) }
+            { MapSettings(state.offlineMode, { viewModel.onEvent(UiEvent.SetOfflineMode(it)) }) }
         } else null,
     )
 

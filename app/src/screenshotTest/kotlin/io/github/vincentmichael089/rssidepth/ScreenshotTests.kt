@@ -21,7 +21,6 @@ import io.github.vincentmichael089.rssidepth.domain.TetrahedronError
 import androidx.compose.foundation.layout.padding
 import io.github.vincentmichael089.rssidepth.ui.capture.CaptureScreen
 import io.github.vincentmichael089.rssidepth.ui.capture.SettingsContent
-import io.github.vincentmichael089.rssidepth.ui.map.MapHandle
 import io.github.vincentmichael089.rssidepth.ui.map.MapPaneLayout
 import io.github.vincentmichael089.rssidepth.ui.map.CompassButton
 import io.github.vincentmichael089.rssidepth.ui.map.MapSettings
@@ -203,7 +202,7 @@ private fun Host(state: UiState, dark: Boolean, pointsExpanded: Boolean = false,
             demoAvailable = demo,
             demoActive = demo,
             mapPane = fakeMap,
-            mapSettings = { MapSettings(state.offlineMode, androidx.compose.runtime.remember { MapHandle() }, {}) },
+            mapSettings = { MapSettings(state.offlineMode, {}) },
             modifier = Modifier.fillMaxSize(),
         )
         }
@@ -312,7 +311,7 @@ private fun SettingsHost(dark: Boolean, offline: Boolean = false, guideOpen: Boo
         androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
             SettingsContent(
                 knownDevices = true, onToggleKnown = {}, demoAvailable = true, demoActive = false, onDemoChange = {},
-                mapSettings = { MapSettings(offline, androidx.compose.runtime.remember { MapHandle() }, {}) },
+                mapSettings = { MapSettings(offline, {}) },
                 guideExpandedInitially = guideOpen,
             )
         }

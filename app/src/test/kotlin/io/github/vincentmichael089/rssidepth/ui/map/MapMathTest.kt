@@ -24,42 +24,6 @@ class MapMathTest {
     }
 
     @Test
-    fun boundingBoxIsAboutSixHundredMetersWide() {
-        val box = MapMath.boundingBox(GeoPoint(0.0, 0.0), 300.0)
-        val metersPerDegree = Math.toRadians(1.0) * 6_371_008.8
-        assertThat((box.north - box.south) * metersPerDegree).isWithin(0.5).of(600.0)
-        assertThat((box.east - box.west) * metersPerDegree).isWithin(0.5).of(600.0)
-    }
-
-    @Test
-    fun saveAreaStaysSmallAtEveryLatitude() {
-        for (lat in listOf(0.0, 45.0, -45.0, 70.0, -6.2)) {
-            val box = MapMath.boundingBox(GeoPoint(lat, 106.8), MapMath.SAVE_RADIUS_METERS)
-            val count = MapMath.tileCount(box, MapMath.SAVE_ZOOM_MIN, MapMath.SAVE_ZOOM_MAX)
-            assertThat(count).isAtMost(MapMath.SAVE_MAX_TILES)
-            assertThat(count).isAtLeast(4)
-        }
-    }
-
-    @Test
-    fun tileCountGrowsWithZoomRange() {
-        val box = MapMath.boundingBox(GeoPoint(10.0, 20.0), 300.0)
-        assertThat(MapMath.tileCount(box, 15, 18)).isGreaterThan(MapMath.tileCount(box, 15, 16))
-    }
-
-    @Test
-    fun tileCountWholeWorldAtZoomOneIsFour() {
-        assertThat(MapMath.tileCount(GeoBounds(85.0, -85.0, 179.9, -179.9), 1, 1)).isEqualTo(4)
-    }
-
-    @Test
-    fun tileCountHandlesAntimeridian() {
-        val box = MapMath.boundingBox(GeoPoint(0.0, 179.9999), 300.0)
-        assertThat(box.west).isGreaterThan(box.east) // wrapped
-        assertThat(MapMath.tileCount(box, 15, 15)).isAtMost(8)
-    }
-
-    @Test
     fun farApartDotsStayAlone() {
         val placed = MapMath.layoutDots(
             listOf(DotInput(1, 0f, 0f), DotInput(2, 200f, 0f)), 20f, 60f, emptySet(),
