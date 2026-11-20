@@ -3,10 +3,14 @@ package io.github.vincentmichael089.rssidepth.ui.capture
 import io.github.vincentmichael089.rssidepth.domain.DeviceFailure
 import io.github.vincentmichael089.rssidepth.domain.TetrahedronError
 
-/** Located devices, shallowest first; equal depths (to the millimeter) by stronger signal first. */
+/**
+ * Located devices with a known depth first, shallowest first; then surface-limited ones ("depth
+ * uncertain"), whose stored 0 m is not a real depth. Ties (to the millimeter) by stronger signal first.
+ */
 fun sortLocated(devices: List<DeviceOutcome.Located>): List<DeviceOutcome.Located> =
     devices.sortedWith(
-        compareBy<DeviceOutcome.Located> { Math.round(it.depthMeters * 1000.0) }
+        compareBy<DeviceOutcome.Located> { it.isSurfaceLimited }
+            .thenBy { Math.round(it.depthMeters * 1000.0) }
             .thenByDescending { it.signalDbm },
     )
 

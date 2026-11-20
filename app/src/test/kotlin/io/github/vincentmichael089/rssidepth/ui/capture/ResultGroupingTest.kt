@@ -8,8 +8,10 @@ import io.github.vincentmichael089.rssidepth.domain.TetrahedronError
 import org.junit.Test
 
 class ResultGroupingTest {
-    private fun located(id: Int, depth: Double, signal: Double) =
-        DeviceOutcome.Located(id, false, depth, LocalPoint(0.0, 0.0), GeoPoint(0.0, 0.0), signal)
+    private fun located(id: Int, depth: Double, signal: Double, surfaceLimited: Boolean = false) =
+        DeviceOutcome.Located(
+            id, false, depth, LocalPoint(0.0, 0.0), GeoPoint(0.0, 0.0), signal, isSurfaceLimited = surfaceLimited,
+        )
 
     private fun missing(id: Int, vararg points: Int, known: Boolean = false) =
         DeviceOutcome.Unresolved(id, known, DeviceFailure.MissingAtPoints(points.toList()))
@@ -22,6 +24,17 @@ class ResultGroupingTest {
             listOf(located(1, 3.0, -70.0), located(2, 1.0, -80.0), located(3, 3.0, -60.0), located(4, 2.0, -90.0)),
         )
         assertThat(sorted.map { it.id }).containsExactly(2, 4, 3, 1).inOrder()
+    }
+
+    @Test
+    fun uncertainDepthsComeAfterKnownDepths() {
+        val sorted = sortLocated(
+            listOf(
+                located(1, 0.0, -50.0, surfaceLimited = true), located(2, 4.0, -80.0),
+                located(3, 0.0, -70.0, surfaceLimited = true), located(4, 1.0, -90.0),
+            ),
+        )
+        assertThat(sorted.map { it.id }).containsExactly(4, 2, 1, 3).inOrder()
     }
 
     @Test

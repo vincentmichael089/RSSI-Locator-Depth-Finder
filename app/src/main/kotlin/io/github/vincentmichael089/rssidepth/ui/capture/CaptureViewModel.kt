@@ -311,7 +311,8 @@ class CaptureViewModel(
             e.deviceKey to data.mapNotNull { it!!.rssiByDevice[e.deviceKey] }.maxOrNull()
         }
         // Located devices first (shallowest first), then the ones that could not be located.
-        // Anonymous ids are assigned after sorting, so "Device 1" is the shallowest.
+        // Anonymous ids are assigned after sorting, so "Device 1" is the shallowest known depth;
+        // "depth uncertain" devices come after all known depths.
         val keyed = report.estimates.filterIsInstance<DeviceEstimate.Estimated>().map { e ->
             e.deviceKey to DeviceOutcome.Located(
                 0, e.deviceKey in knownKeys, e.depthMeters, e.local, e.position, signals[e.deviceKey] ?: -100.0,
