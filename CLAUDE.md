@@ -116,7 +116,17 @@ Status: execution started 2026-11-16. Work milestone by milestone; stop and repo
 - Gradle wrapper: set `distributionSha256Sum` from the official gradle.org checksum. Verify any downloaded
   distribution or tool against its official checksum before use. Never `curl | sh`.
 - Prefer well known libraries only (AndroidX, Kotlin, osmdroid, JUnit, Truth/kotest). Ask before adding anything else.
-- Enable Gradle dependency verification (`gradle/verification-metadata.xml`) once dependencies settle.
+- Gradle dependency verification is ON (`gradle/verification-metadata.xml`, sha256 for every artifact, `.pom` and
+  `.module`, signatures not used). A changed or unknown artifact fails the build. No `<trust>` blanket rules, no
+  `--dependency-verification=off`, no per-group exemptions. To add or update a dependency or plugin:
+  1. Pin the version in `gradle/libs.versions.toml` (library from AndroidX, Kotlin, osmdroid, JUnit, Truth or ask first).
+  2. Regenerate: `./gradlew --write-verification-metadata sha256 help testDebugUnitTest validateDebugScreenshotTest assembleDebug assembleRelease`
+     (every task the build uses, so all configurations resolve). Gradle only adds entries; delete stale ones by hand.
+  3. Review `git diff gradle/verification-metadata.xml`: only the expected group/name/version should be new.
+  4. The generated file trusts whatever is in the local cache, so cross-check the new entries against the checksum
+     published by the repository: Google Maven and Maven Central serve `<artifact>.sha256` (older Central files only
+     `.sha1`/`.sha512`) next to each file. Do not commit entries you could not compare.
+  5. Run a clean build with verification on, then commit the file together with the version change.
 - Never commit secrets, keystores or `local.properties`.
 - Domain tests run on the JVM (`./gradlew test`) without a device.
 - BLE, GPS, compass and UI must be verified on a real phone (adb over Wi-Fi, or USB via usbipd).
