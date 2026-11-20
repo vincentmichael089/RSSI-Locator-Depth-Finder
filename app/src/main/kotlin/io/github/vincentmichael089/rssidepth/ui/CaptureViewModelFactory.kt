@@ -8,6 +8,7 @@ import io.github.vincentmichael089.rssidepth.platform.AndroidBluetoothScanner
 import io.github.vincentmichael089.rssidepth.platform.AndroidCompass
 import io.github.vincentmichael089.rssidepth.platform.AndroidLocationSource
 import io.github.vincentmichael089.rssidepth.platform.AndroidPairedDevices
+import io.github.vincentmichael089.rssidepth.settings.SharedPreferencesSettingsStore
 import io.github.vincentmichael089.rssidepth.ui.capture.CaptureViewModel
 
 /** Manual constructor injection: the only place that wires Android implementations. */
@@ -23,6 +24,9 @@ class CaptureViewModelFactory(context: Context, private val demoHook: DemoHook) 
             location = demoHook.location(AndroidLocationSource(appContext)),
             compass = AndroidCompass(appContext),
             pairedDevices = paired,
+            settings = SharedPreferencesSettingsStore(
+                appContext.getSharedPreferences(SharedPreferencesSettingsStore.FILE_NAME, Context.MODE_PRIVATE),
+            ),
         )
         demoHook.attach(viewModel.state)
         return viewModel as T

@@ -15,6 +15,10 @@ import io.github.vincentmichael089.rssidepth.platform.Compass
 import io.github.vincentmichael089.rssidepth.platform.LocationSource
 import io.github.vincentmichael089.rssidepth.platform.PairedDevices
 import io.github.vincentmichael089.rssidepth.platform.SourceUnavailable
+import io.github.vincentmichael089.rssidepth.settings.AppSettings
+import io.github.vincentmichael089.rssidepth.settings.CalibrationRules
+import io.github.vincentmichael089.rssidepth.settings.InMemorySettingsStore
+import io.github.vincentmichael089.rssidepth.settings.SettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -38,6 +42,7 @@ class CaptureViewModel(
     private val compass: Compass,
     private val pairedDevices: PairedDevices,
     private val config: CaptureConfig = CaptureConfig(),
+    private val settings: SettingsStore = InMemorySettingsStore(),
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
@@ -48,7 +53,7 @@ class CaptureViewModel(
         val knownKeys: Set<String>,
     )
 
-    private val _state = MutableStateFlow(UiState(compassAvailable = compass.isAvailable))
+    private val _state = MutableStateFlow(UiState(compassAvailable = compass.isAvailable, calibration = settings.load().model))
     val state: StateFlow<UiState> = _state
 
     private val captures = arrayOfNulls<Capture>(3)
@@ -106,6 +111,7 @@ class CaptureViewModel(
             }
             is UiEvent.SetOfflineMode -> _state.update { it.copy(offlineMode = event.enabled) }
             is UiEvent.SetCalibration -> setCalibration(event.txPower, event.pathLossExponent)
+            UiEvent.ResetCalibration -> setCalibration(AppSettings().txPower, AppSettings().pathLossExponent)
             is UiEvent.SetCompassActive -> setCompassActive(event.active)
             UiEvent.DismissProblem -> _state.update { it.copy(problem = null) }
         }
@@ -349,12 +355,15 @@ class CaptureViewModel(
         updateGps() // the result is final: no need to keep the GPS awake
     }
 
+    /**
+     * Out-of-range values are ignored (the last valid value stays). A valid change is saved and the
+     * shown result is recomputed from the stored readings; nothing needs to be captured again.
+     */
     private fun setCalibration(txPower: Double, n: Double) {
-        val model = try {
-            RssiDistanceModel(txPower, n)
-        } catch (e: IllegalArgumentException) {
-            return
-        }
+        if (!CalibrationRules.isValid(txPower, n)) return
+        val model = RssiDistanceModel(txPower, n)
+        if (model == _state.value.calibration) return
+        settings.save(settings.load().copy(txPower = txPower, pathLossExponent = n))
         _state.update { it.copy(calibration = model) }
         recomputeOrClear()
     }

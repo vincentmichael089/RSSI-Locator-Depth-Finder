@@ -127,4 +127,14 @@
     <string name="result_row_description_unknown">Device %1$d, unknown, depth %2$s</string>
     <string name="result_row_description_known_uncertain">Device %1$d, known, depth uncertain, could be deeper</string>
     <string name="result_row_description_unknown_uncertain">Device %1$d, unknown, depth uncertain, could be deeper</string>
+    <string name="calibration_title">Distance calibration</string>
+    <string name="calibration_explanation">Hold a device 1 m away and note its signal to set the 1 m value.</string>
+    <string name="calibration_preset_open">Open air (n %1$s)</string>
+    <string name="calibration_preset_rubble">Indoors / rubble (n %1$s)</string>
+    <string name="calibration_preset_custom">Custom</string>
+    <string name="calibration_tx_label">Signal at 1 m (dBm)</string>
+    <string name="calibration_n_label">Path-loss exponent n</string>
+    <string name="calibration_tx_error">Enter a number from %1$s to %2$s dBm. Still using %3$s.</string>
+    <string name="calibration_n_error">Enter a number from %1$s to %2$s. Still using %3$s.</string>
+    <string name="calibration_reset">Reset to defaults</string>
 </resources>

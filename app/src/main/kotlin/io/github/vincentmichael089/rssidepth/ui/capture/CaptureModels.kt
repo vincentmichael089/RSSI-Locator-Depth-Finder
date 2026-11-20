@@ -166,6 +166,7 @@ sealed interface UiEvent {
     data class SetLocationActive(val active: Boolean) : UiEvent
     data class SetOfflineMode(val enabled: Boolean) : UiEvent
     data class SetCalibration(val txPower: Double, val pathLossExponent: Double) : UiEvent
+    data object ResetCalibration : UiEvent
     data class SetCompassActive(val active: Boolean) : UiEvent
     data object DismissProblem : UiEvent
 }

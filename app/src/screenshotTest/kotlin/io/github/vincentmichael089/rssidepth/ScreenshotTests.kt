@@ -17,6 +17,7 @@ import com.android.tools.screenshot.PreviewTest
 import io.github.vincentmichael089.rssidepth.domain.DeviceFailure
 import io.github.vincentmichael089.rssidepth.domain.GeoPoint
 import io.github.vincentmichael089.rssidepth.domain.LocalPoint
+import io.github.vincentmichael089.rssidepth.domain.RssiDistanceModel
 import io.github.vincentmichael089.rssidepth.domain.TetrahedronError
 import androidx.compose.foundation.layout.padding
 import io.github.vincentmichael089.rssidepth.ui.capture.CaptureScreen
@@ -301,12 +302,18 @@ fun ManyDevicesTall() = Host(manyDevicesState, dark = androidx.compose.foundatio
 annotation class SettingsDevices
 
 @Composable
-private fun SettingsHost(dark: Boolean, offline: Boolean = false, guideOpen: Boolean = false) {
+private fun SettingsHost(
+    dark: Boolean,
+    offline: Boolean = false,
+    guideOpen: Boolean = false,
+    calibration: RssiDistanceModel = RssiDistanceModel(),
+) {
     GemasTheme(darkTheme = dark) {
         androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
             SettingsContent(
                 knownDevices = true, onToggleKnown = {}, demoAvailable = true, demoActive = false, onDemoChange = {},
                 mapSettings = { MapSettings(offline, {}) },
+                calibration = calibration,
                 guideExpandedInitially = guideOpen,
             )
         }
@@ -321,6 +328,13 @@ annotation class SettingsDark
 
 @PreviewTest @SettingsDark @Composable
 fun SettingsSheetDark() = SettingsHost(dark = true, offline = true)
+
+// A custom calibration (no preset chip selected) and the rubble preset, small phone and font scale 2.
+@PreviewTest @SettingsDevices @Composable
+fun SettingsCalibrationRubble() = SettingsHost(dark = false, calibration = RssiDistanceModel(-52.0, 2.7))
+
+@PreviewTest @SettingsDark @Composable
+fun SettingsCalibrationCustomDark() = SettingsHost(dark = true, calibration = RssiDistanceModel(-65.0, 3.2))
 
 // The three compass button states: north-up, rotated by hand (free) and following the heading.
 @Composable

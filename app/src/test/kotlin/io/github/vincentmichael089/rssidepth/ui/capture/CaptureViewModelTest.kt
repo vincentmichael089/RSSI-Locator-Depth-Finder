@@ -11,6 +11,8 @@ import io.github.vincentmichael089.rssidepth.fakes.FakeBluetoothScanner
 import io.github.vincentmichael089.rssidepth.fakes.FakeCompass
 import io.github.vincentmichael089.rssidepth.fakes.FakeLocationSource
 import io.github.vincentmichael089.rssidepth.fakes.FakePairedDevices
+import io.github.vincentmichael089.rssidepth.fakes.FakeSettingsStore
+import io.github.vincentmichael089.rssidepth.settings.AppSettings
 import io.github.vincentmichael089.rssidepth.platform.ScannedDevice
 import io.github.vincentmichael089.rssidepth.platform.SourceUnavailable
 import com.google.common.truth.Truth.assertThat
@@ -52,8 +54,10 @@ class CaptureViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private val settingsStore = FakeSettingsStore()
+
     private fun TestScope.vm(config: CaptureConfig = CaptureConfig()) =
-        CaptureViewModel(scanner, location, FakeCompass(90f), paired, config) { testScheduler.currentTime }
+        CaptureViewModel(scanner, location, FakeCompass(90f), paired, config, settingsStore) { testScheduler.currentTime }
 
     private fun slant(spot: LocalPoint, x: Double, y: Double, depth: Double) =
         sqrt((spot.east - x) * (spot.east - x) + (spot.north - y) * (spot.north - y) + depth * depth)
@@ -408,6 +412,51 @@ class CaptureViewModelTest {
         assertThat(vm.state.value.calibration.pathLossExponent).isEqualTo(2.0)
         vm.onEvent(UiEvent.SetCalibration(-55.0, 2.8))
         assertThat(vm.state.value.calibration).isEqualTo(RssiDistanceModel(-55.0, 2.8))
+    }
+
+    @Test
+    fun savedCalibrationIsUsedFromTheStart() = runTest {
+        settingsStore.stored = AppSettings(txPower = -50.0, pathLossExponent = 2.7)
+        assertThat(vm().state.value.calibration).isEqualTo(RssiDistanceModel(-50.0, 2.7))
+    }
+
+    @Test
+    fun validCalibrationIsSavedInvalidIsNot() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.SetCalibration(-55.0, 2.7))
+        assertThat(settingsStore.stored).isEqualTo(AppSettings(-55.0, 2.7))
+        val saves = settingsStore.saveCount
+        vm.onEvent(UiEvent.SetCalibration(-55.0, 9.0))
+        vm.onEvent(UiEvent.SetCalibration(-10.0, 2.7))
+        vm.onEvent(UiEvent.SetCalibration(Double.NaN, 2.7))
+        assertThat(settingsStore.saveCount).isEqualTo(saves)
+        assertThat(vm.state.value.calibration).isEqualTo(RssiDistanceModel(-55.0, 2.7))
+    }
+
+    @Test
+    fun resetCalibrationRestoresAndSavesTheDefaults() = runTest {
+        val vm = vm()
+        vm.onEvent(UiEvent.SetCalibration(-55.0, 2.7))
+        vm.onEvent(UiEvent.ResetCalibration)
+        assertThat(vm.state.value.calibration).isEqualTo(RssiDistanceModel())
+        assertThat(settingsStore.stored).isEqualTo(AppSettings())
+    }
+
+    @Test
+    fun changingCalibrationAfterTheResultRecomputesFromTheStoredReadings() = runTest {
+        val vm = vm()
+        val devices = mapOf("a" to Triple(4.0, 3.0, 5.0))
+        for (i in 0..2) captureAt(vm, i, devices)
+        val before = vm.state.value.result!!.devices.filterIsInstance<DeviceOutcome.Located>().single().depthMeters
+        vm.onEvent(UiEvent.SetCalibration(-59.0, 1.9))
+        runCurrent()
+        val after = vm.state.value.result!!.devices.filterIsInstance<DeviceOutcome.Located>().single().depthMeters
+        assertThat(after).isNotWithin(0.2).of(before)
+        // Back to the old values gives the old depth again: nothing was captured a second time.
+        vm.onEvent(UiEvent.ResetCalibration)
+        runCurrent()
+        val again = vm.state.value.result!!.devices.filterIsInstance<DeviceOutcome.Located>().single().depthMeters
+        assertThat(again).isWithin(1e-9).of(before)
     }
 
     @Test

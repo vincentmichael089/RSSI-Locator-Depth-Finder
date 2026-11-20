@@ -6,6 +6,8 @@ import io.github.vincentmichael089.rssidepth.platform.Compass
 import io.github.vincentmichael089.rssidepth.platform.LocationSource
 import io.github.vincentmichael089.rssidepth.platform.PairedDevices
 import io.github.vincentmichael089.rssidepth.platform.ScannedDevice
+import io.github.vincentmichael089.rssidepth.settings.AppSettings
+import io.github.vincentmichael089.rssidepth.settings.SettingsStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
@@ -50,4 +52,17 @@ class FakePairedDevices(private val bonded: Set<String> = emptySet()) : PairedDe
     }
 
     override fun bondedKeys(): Set<String> = if (optedIn) bonded else emptySet()
+}
+
+/** Remembers the last saved settings and counts saves, so tests can check what was persisted. */
+class FakeSettingsStore(var stored: AppSettings = AppSettings()) : SettingsStore {
+    var saveCount = 0
+        private set
+
+    override fun load(): AppSettings = stored
+
+    override fun save(settings: AppSettings) {
+        stored = settings
+        saveCount++
+    }
 }

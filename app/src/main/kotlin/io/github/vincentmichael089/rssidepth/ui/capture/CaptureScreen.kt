@@ -66,10 +66,11 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import io.github.vincentmichael089.rssidepth.R
 import io.github.vincentmichael089.rssidepth.domain.DeviceFailure
 import io.github.vincentmichael089.rssidepth.ui.theme.DeviceColors
+import io.github.vincentmichael089.rssidepth.domain.RssiDistanceModel
 import io.github.vincentmichael089.rssidepth.ui.theme.LocalUnitFormatter
 
 /** Minimum touch target for capture buttons: gloves, dirty or cracked screens. */
-private val CaptureButtonMinHeight = 56.dp
+internal val CaptureButtonMinHeight = 56.dp
 
 /** Height stepper buttons: 48 dp, the usual minimum touch target. */
 private val StepperButtonSize = 48.dp
@@ -171,6 +172,8 @@ fun CaptureScreen(
             demoActive = demoActive,
             onDemoChange = onDemoChange,
             mapSettings = mapSettings,
+            calibration = state.calibration,
+            onEvent = onEvent,
             onDismiss = { showSettings = false },
         )
     }
@@ -569,7 +572,7 @@ fun SettingsGearIcon(color: androidx.compose.ui.graphics.Color) {
 /**
  * Settings in a modal bottom sheet (it is centred and width-limited on wide screens). Holds the
  * guide, offline mode with "Save this area", the known-devices opt-in and, in debug builds, demo mode.
- * Units and calibration will get their own sections here later.
+ * Distance calibration is here too; units will get their own section later.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -580,13 +583,20 @@ private fun SettingsSheet(
     demoActive: Boolean,
     onDemoChange: (Boolean) -> Unit,
     mapSettings: (@Composable () -> Unit)?,
+    calibration: RssiDistanceModel,
+    onEvent: (UiEvent) -> Unit,
     onDismiss: () -> Unit,
 ) {
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        SettingsContent(knownDevices, onToggleKnown, demoAvailable, demoActive, onDemoChange, mapSettings)
+        SettingsContent(
+            knownDevices, onToggleKnown, demoAvailable, demoActive, onDemoChange, mapSettings,
+            calibration = calibration,
+            onCalibrationChange = { tx, n -> onEvent(UiEvent.SetCalibration(tx, n)) },
+            onCalibrationReset = { onEvent(UiEvent.ResetCalibration) },
+        )
     }
 }
 
@@ -598,6 +608,9 @@ fun SettingsContent(
     demoActive: Boolean,
     onDemoChange: (Boolean) -> Unit,
     mapSettings: (@Composable () -> Unit)?,
+    calibration: RssiDistanceModel = RssiDistanceModel(),
+    onCalibrationChange: (Double, Double) -> Unit = { _, _ -> },
+    onCalibrationReset: () -> Unit = {},
     modifier: Modifier = Modifier,
     guideExpandedInitially: Boolean = false,
 ) {
@@ -608,6 +621,7 @@ fun SettingsContent(
     ) {
         Text(stringResource(R.string.action_settings), style = MaterialTheme.typography.headlineSmall)
         GuideSection(guideExpanded) { guideExpanded = !guideExpanded }
+        CalibrationSection(calibration, onCalibrationChange, onCalibrationReset)
         mapSettings?.invoke()
         KnownDevicesToggle(knownDevices, onToggleKnown)
         if (demoAvailable) {
