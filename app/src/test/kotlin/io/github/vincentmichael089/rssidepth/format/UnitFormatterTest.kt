@@ -194,3 +194,48 @@ class SpokenFormatTest {
         assertThat(en.formatSpoken(Double.NaN, 1.0)).isEqualTo("")
     }
 }
+
+class UnitFormatterFeetTest {
+    private val ft = UnitFormatter(LengthUnit.FEET, Locale.US)
+
+    @Test
+    fun convertsMetersToFeetAtTheEdge() {
+        assertThat(ft.format(1.0)).isEqualTo("3.3 ft")
+        assertThat(ft.format(1.8)).isEqualTo("5.9 ft")
+        assertThat(ft.formatSigned(-0.5)).isEqualTo("-1.6 ft")
+    }
+
+    @Test
+    fun uncertaintyAccuracyAndSpokenUseFeet() {
+        assertThat(ft.formatWithUncertainty(3.2, 0.8)).isEqualTo("10.5 ft ± 2.6")
+        assertThat(ft.formatAccuracy(4.0)).isEqualTo("±13 ft")
+        assertThat(ft.formatSpoken(2.5, 2.4)).isEqualTo("8.2 feet plus or minus 7.9")
+    }
+
+    @Test
+    fun scaleBarUsesFeetAndMiles() {
+        assertThat(ft.formatScale(MapMath50ft)).isEqualTo("50 ft")
+        assertThat(ft.formatScale(2.0 * 5280 * 0.3048)).isEqualTo("2 mi")
+    }
+
+    @Test
+    fun bigValuesSwitchToMilesNotKilometers() {
+        assertThat(ft.format(1609.344)).isEqualTo("1.0 mi")
+        assertThat(ft.format(1609.344)).doesNotContain("km")
+    }
+
+    @Test
+    fun guideLengthIsRoundedForPeople() {
+        assertThat(ft.formatApprox(15.0)).isEqualTo("50 ft")
+        assertThat(UnitFormatter(LengthUnit.METERS, Locale.US).formatApprox(15.0)).isEqualTo("15 m")
+    }
+
+    @Test
+    fun parserReadsFeetBackToMeters() {
+        assertThat(LengthParser(LengthUnit.FEET).parseMeters("10 ft")).isWithin(1e-9).of(3.048)
+    }
+
+    private companion object {
+        const val MapMath50ft = 50 * 0.3048
+    }
+}

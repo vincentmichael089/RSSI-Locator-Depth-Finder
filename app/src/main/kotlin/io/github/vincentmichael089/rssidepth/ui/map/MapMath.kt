@@ -1,5 +1,6 @@
 package io.github.vincentmichael089.rssidepth.ui.map
 
+import io.github.vincentmichael089.rssidepth.format.LengthUnit
 import io.github.vincentmichael089.rssidepth.domain.GeoPoint
 import io.github.vincentmichael089.rssidepth.domain.LocalPoint
 import io.github.vincentmichael089.rssidepth.domain.LocalProjection
@@ -46,6 +47,21 @@ object MapMath {
         if (!maxMeters.isFinite() || maxMeters <= 0.0) return 0.0
         val pow = 10.0.pow(floor(log10(maxMeters)))
         return listOf(5.0, 2.0, 1.0).map { it * pow }.first { it <= maxMeters * (1 + 1e-12) }
+    }
+
+    /**
+     * Like [niceLength], but the 1, 2, 5 steps are in the display [unit] (50 ft, 2 mi), not in
+     * meters, so a feet scale bar never reads "32.8 ft". Returns meters. 0 for invalid input.
+     */
+    fun niceLength(maxMeters: Double, unit: LengthUnit): Double {
+        if (!maxMeters.isFinite() || maxMeters <= 0.0) return 0.0
+        val value = maxMeters / unit.metersPerUnit
+        val nice = if (value >= unit.bigThreshold) {
+            niceLength(value / unit.bigThreshold) * unit.bigThreshold
+        } else {
+            niceLength(value)
+        }
+        return nice * unit.metersPerUnit
     }
 
     /**

@@ -124,8 +124,11 @@ Status: execution started 2026-11-16. Work milestone by milestone; stop and repo
 
 ## Units
 - Domain and storage always in meters (SI). Conversion only at the UI edge through one `UnitFormatter`
-  (and one parser for user input such as height offsets). Feet/meters setting is planned for later: adding it
-  must only touch the formatter, the parser and a settings toggle. No `"m"` string literals scattered in UI code.
+  (and one parser for user input such as height offsets). The meters/feet choice is a Settings toggle
+  (`AppSettings.unit`, saved with the other settings) and only changes what the formatter prints, including the
+  scale bar and grid steps (`MapMath.niceLength(.., unit)`). No unit text in UI code or strings.xml:
+  `UnitsGuardTest` fails on any hard-coded unit symbol or word outside `UnitFormatter` (calibration texts about
+  the fixed 1 m procedure are the one exception).
 
 ## Dropped (user decision 2026-11-20, do not build)
 - Height offset UI (hidden 2026-11-19; domain support and tests stay, offset defaults to 0).

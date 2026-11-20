@@ -6,11 +6,18 @@ import kotlin.math.pow
 
 /**
  * Display length units. Everything inside the app is meters; units exist only at the UI edge.
- * Adding feet later means adding an entry here, nothing else in the domain or storage.
+ * [spoken] is the plural unit name for screen readers ("meters"). From [bigThreshold] of the unit
+ * up, lengths are shown in the big unit ([bigSymbol], 1000 m is 1 km, 5280 ft is 1 mi).
  */
-/** [spoken] is the plural unit name for screen readers ("meters"). */
-enum class LengthUnit(val symbol: String, val metersPerUnit: Double, val spoken: String) {
-    METERS("m", 1.0, "meters"),
+enum class LengthUnit(
+    val symbol: String,
+    val metersPerUnit: Double,
+    val spoken: String,
+    val bigSymbol: String,
+    val bigThreshold: Double,
+) {
+    METERS("m", 1.0, "meters", "km", 1000.0),
+    FEET("ft", 0.3048, "feet", "mi", 5280.0),
 }
 
 /** The only place that turns meters into text. */
@@ -32,7 +39,7 @@ class UnitFormatter(
         if (!meters.isFinite() || !uncertaintyMeters.isFinite()) return format(meters)
         val unc = abs(uncertaintyMeters) / unit.metersPerUnit
         val value = format(meters)
-        if (abs(meters) >= KM_THRESHOLD || roundTo(unc, 1) <= 0.0) return value
+        if (abs(meters) >= unit.bigThreshold || roundTo(unc, 1) <= 0.0) return value
         return value + " \u00B1 " + String.format(locale, "%.1f", unc)
     }
 
@@ -44,7 +51,7 @@ class UnitFormatter(
         if (!meters.isFinite()) return ""
         val unc = if (uncertaintyMeters.isFinite()) abs(uncertaintyMeters) / unit.metersPerUnit else 0.0
         val value = abs(meters) / unit.metersPerUnit
-        if (value >= KM_THRESHOLD) return format(meters)
+        if (value >= unit.bigThreshold) return format(meters)
         val number = String.format(locale, "%.1f", meters / unit.metersPerUnit)
         val plusMinus = if (roundTo(unc, 1) > 0.0) " plus or minus " + String.format(locale, "%.1f", unc) else ""
         return number + " " + unit.spoken + plusMinus
@@ -60,11 +67,21 @@ class UnitFormatter(
     fun formatScale(meters: Double): String {
         if (!meters.isFinite() || meters <= 0.0) return "-"
         val value = meters / unit.metersPerUnit
-        return if (value >= KM_THRESHOLD) {
-            trimmed(value / KM_THRESHOLD, 1) + " km"
+        return if (value >= unit.bigThreshold) {
+            trimmed(value / unit.bigThreshold, 1) + " " + unit.bigSymbol
         } else {
             trimmed(value, 1) + " " + unit.symbol
         }
+    }
+
+    /**
+     * A rounded length for plain-language guidance: "15 m" or "50 ft". Rounds to the nearest 5 in
+     * the display unit, so 15 m reads "about 50 ft" instead of "49.2 ft".
+     */
+    fun formatApprox(meters: Double): String {
+        if (!meters.isFinite()) return "-"
+        val rounded = Math.round(meters / unit.metersPerUnit / 5.0) * 5.0
+        return String.format(locale, "%.0f", rounded) + " " + unit.symbol
     }
 
     /** "-6.200000, 106.800000": coordinates are not lengths, so no unit conversion. */
@@ -79,10 +96,10 @@ class UnitFormatter(
         val value = meters / unit.metersPerUnit
         // Round first so 999.96 m with one decimal becomes "1.0 km", not "1000.0 m".
         val rounded = roundTo(abs(value), decimals)
-        return if (rounded >= KM_THRESHOLD) {
-            val km = abs(value) / KM_THRESHOLD
+        return if (rounded >= unit.bigThreshold) {
+            val km = abs(value) / unit.bigThreshold
             val kmDecimals = if (decimals == 0 || km >= 100) 0 else 1
-            signText(value, signed, String.format(locale, "%.${kmDecimals}f", km)) + " km"
+            signText(value, signed, String.format(locale, "%.${kmDecimals}f", km)) + " " + unit.bigSymbol
         } else {
             signText(value, signed, String.format(locale, "%.${decimals}f", abs(value))) + " " + unit.symbol
         }
@@ -109,10 +126,6 @@ class UnitFormatter(
     private fun roundTo(v: Double, decimals: Int): Double {
         val f = 10.0.pow(decimals)
         return Math.round(v * f) / f
-    }
-
-    private companion object {
-        const val KM_THRESHOLD = 1000.0
     }
 }
 

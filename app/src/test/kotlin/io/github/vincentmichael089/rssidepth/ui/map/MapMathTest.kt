@@ -134,4 +134,23 @@ class MapMathTest {
         assertThat(boxes[0].width).isEqualTo(10f)
         assertThat(boxes[1].width).isEqualTo(50f)
     }
+
+    @Test
+    fun niceLengthInFeetStepsInFeetNotMeters() {
+        val feet = io.github.vincentmichael089.rssidepth.format.LengthUnit.FEET
+        // 12 m is 39.4 ft: the largest 1-2-5 step below is 20 ft.
+        assertThat(MapMath.niceLength(12.0, feet) / feet.metersPerUnit).isWithin(1e-9).of(20.0)
+        assertThat(MapMath.niceLength(50.0, feet) / feet.metersPerUnit).isWithin(1e-9).of(100.0)
+        // From 1 mi up the steps are in miles.
+        assertThat(MapMath.niceLength(3500.0, feet) / feet.metersPerUnit).isWithin(1e-6).of(2.0 * 5280.0)
+    }
+
+    @Test
+    fun niceLengthInMetersMatchesThePlainOne() {
+        val m = io.github.vincentmichael089.rssidepth.format.LengthUnit.METERS
+        for (v in listOf(0.35, 2.4, 7.0, 130.0, 9999.0)) {
+            assertThat(MapMath.niceLength(v, m)).isWithin(1e-9).of(MapMath.niceLength(v))
+        }
+        assertThat(MapMath.niceLength(0.0, m)).isEqualTo(0.0)
+    }
 }

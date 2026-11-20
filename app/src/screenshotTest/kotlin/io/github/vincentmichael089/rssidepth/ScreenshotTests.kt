@@ -17,6 +17,8 @@ import com.android.tools.screenshot.PreviewTest
 import io.github.vincentmichael089.rssidepth.domain.DeviceFailure
 import io.github.vincentmichael089.rssidepth.domain.GeoPoint
 import io.github.vincentmichael089.rssidepth.domain.LocalPoint
+import io.github.vincentmichael089.rssidepth.format.LengthUnit
+import io.github.vincentmichael089.rssidepth.format.UnitFormatter
 import io.github.vincentmichael089.rssidepth.domain.RssiDistanceModel
 import io.github.vincentmichael089.rssidepth.domain.TetrahedronError
 import androidx.compose.foundation.layout.padding
@@ -173,7 +175,7 @@ private val fakeMap: @Composable (Modifier, Boolean) -> Unit = { modifier, fill 
             Text("Map tiles")
         }
         // The scale bar the real map draws: label above the line, which is 56 dp above the bottom.
-        Text("2 km", Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 60.dp))
+        Text(io.github.vincentmichael089.rssidepth.ui.theme.LocalUnitFormatter.current.formatScale(500.0), Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 60.dp))
         // The attribution pill the real map draws, bottom-right.
         androidx.compose.material3.Surface(
             Modifier.align(Alignment.BottomEnd).padding(end = 6.dp, bottom = 4.dp),
@@ -194,7 +196,7 @@ private val LocalPreviewState = androidx.compose.runtime.staticCompositionLocalO
 
 @Composable
 private fun Host(state: UiState, dark: Boolean, pointsExpanded: Boolean = false, demo: Boolean = false, failuresExpanded: Boolean = false) {
-    GemasTheme(darkTheme = dark) {
+    GemasTheme(darkTheme = dark, unitFormatter = UnitFormatter(state.unit)) {
         androidx.compose.runtime.CompositionLocalProvider(LocalPreviewState provides state) {
         CaptureScreen(
             state = state,
@@ -307,13 +309,15 @@ private fun SettingsHost(
     offline: Boolean = false,
     guideOpen: Boolean = false,
     calibration: RssiDistanceModel = RssiDistanceModel(),
+    unit: LengthUnit = LengthUnit.METERS,
 ) {
-    GemasTheme(darkTheme = dark) {
+    GemasTheme(darkTheme = dark, unitFormatter = UnitFormatter(unit)) {
         androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
             SettingsContent(
                 knownDevices = true, onToggleKnown = {}, demoAvailable = true, demoActive = false, onDemoChange = {},
                 mapSettings = { MapSettings(offline, {}) },
                 calibration = calibration,
+                unit = unit,
                 guideExpandedInitially = guideOpen,
             )
         }
@@ -335,6 +339,16 @@ fun SettingsCalibrationRubble() = SettingsHost(dark = false, calibration = RssiD
 
 @PreviewTest @SettingsDark @Composable
 fun SettingsCalibrationCustomDark() = SettingsHost(dark = true, calibration = RssiDistanceModel(-65.0, 3.2))
+
+// Everything in feet: depths, the accuracy chip and the guide text switch together.
+@PreviewTest @SmallPhoneBothThemes @Composable
+fun ResultFeetSmall() = Host(resultState.copy(unit = LengthUnit.FEET), dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+@PreviewTest @TallPhone @Composable
+fun ResultFeetTall() = Host(resultState.copy(unit = LengthUnit.FEET, offlineMode = true), dark = androidx.compose.foundation.isSystemInDarkTheme())
+
+@PreviewTest @SettingsDark @Composable
+fun SettingsFeetDark() = SettingsHost(dark = true, guideOpen = true, unit = LengthUnit.FEET)
 
 // The three compass button states: north-up, rotated by hand (free) and following the heading.
 @Composable

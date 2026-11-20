@@ -7,6 +7,7 @@ import io.github.vincentmichael089.rssidepth.domain.GpsFix
 import io.github.vincentmichael089.rssidepth.domain.LocalPoint
 import io.github.vincentmichael089.rssidepth.domain.LocalProjection
 import io.github.vincentmichael089.rssidepth.domain.RssiDistanceModel
+import io.github.vincentmichael089.rssidepth.format.LengthUnit
 import io.github.vincentmichael089.rssidepth.fakes.FakeBluetoothScanner
 import io.github.vincentmichael089.rssidepth.fakes.FakeCompass
 import io.github.vincentmichael089.rssidepth.fakes.FakeLocationSource
@@ -457,6 +458,26 @@ class CaptureViewModelTest {
         runCurrent()
         val again = vm.state.value.result!!.devices.filterIsInstance<DeviceOutcome.Located>().single().depthMeters
         assertThat(again).isWithin(1e-9).of(before)
+    }
+
+    @Test
+    fun unitIsSavedLoadedAndSurvivesReset() = runTest {
+        val vm = vm()
+        assertThat(vm.state.value.unit).isEqualTo(LengthUnit.METERS)
+        vm.onEvent(UiEvent.SetUnit(LengthUnit.FEET))
+        assertThat(settingsStore.stored.unit).isEqualTo(LengthUnit.FEET)
+        vm.onEvent(UiEvent.Reset)
+        assertThat(vm.state.value.unit).isEqualTo(LengthUnit.FEET)
+        assertThat(vm().state.value.unit).isEqualTo(LengthUnit.FEET)
+    }
+
+    @Test
+    fun switchingUnitKeepsTheMeterValuesInTheResult() = runTest {
+        val vm = vm()
+        for (i in 0..2) captureAt(vm, i, mapOf("a" to Triple(4.0, 3.0, 5.0)))
+        val before = vm.state.value.result
+        vm.onEvent(UiEvent.SetUnit(LengthUnit.FEET))
+        assertThat(vm.state.value.result).isEqualTo(before)
     }
 
     @Test

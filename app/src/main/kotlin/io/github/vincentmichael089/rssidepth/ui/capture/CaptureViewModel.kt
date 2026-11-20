@@ -53,7 +53,11 @@ class CaptureViewModel(
         val knownKeys: Set<String>,
     )
 
-    private val _state = MutableStateFlow(UiState(compassAvailable = compass.isAvailable, calibration = settings.load().model))
+    private val _state = MutableStateFlow(
+        settings.load().let { saved ->
+            UiState(compassAvailable = compass.isAvailable, calibration = saved.model, unit = saved.unit)
+        },
+    )
     val state: StateFlow<UiState> = _state
 
     private val captures = arrayOfNulls<Capture>(3)
@@ -111,6 +115,10 @@ class CaptureViewModel(
             }
             is UiEvent.SetOfflineMode -> _state.update { it.copy(offlineMode = event.enabled) }
             is UiEvent.SetCalibration -> setCalibration(event.txPower, event.pathLossExponent)
+            is UiEvent.SetUnit -> {
+                settings.save(settings.load().copy(unit = event.unit))
+                _state.update { it.copy(unit = event.unit) }
+            }
             UiEvent.ResetCalibration -> setCalibration(AppSettings().txPower, AppSettings().pathLossExponent)
             is UiEvent.SetCompassActive -> setCompassActive(event.active)
             UiEvent.DismissProblem -> _state.update { it.copy(problem = null) }
@@ -290,6 +298,7 @@ class CaptureViewModel(
                 knownDevicesOptIn = it.knownDevicesOptIn,
                 offlineMode = it.offlineMode,
                 calibration = it.calibration,
+                unit = it.unit,
                 headingDegrees = it.headingDegrees,
                 gps = it.gps,
                 firstFixPosition = it.firstFixPosition,

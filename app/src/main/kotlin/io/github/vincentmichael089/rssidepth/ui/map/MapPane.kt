@@ -309,6 +309,7 @@ fun MapPane(
                 overlay.devices = located.map {
                     MapDevice(it.id, it.isKnown, if (it.isSurfaceLimited) depthUnknownLabel else fmt.format(it.depthMeters), OsmGeoPoint(it.position.latitude, it.position.longitude))
                 }
+                overlay.formatter = fmt
                 overlay.myLocation = state.myLocation
                 overlay.heading = state.headingDegrees
                 overlay.selectedId = selectedDeviceId

@@ -4,6 +4,7 @@ import io.github.vincentmichael089.rssidepth.domain.DeviceFailure
 import io.github.vincentmichael089.rssidepth.domain.GeoPoint
 import io.github.vincentmichael089.rssidepth.domain.LocalPoint
 import io.github.vincentmichael089.rssidepth.domain.RssiDistanceModel
+import io.github.vincentmichael089.rssidepth.format.LengthUnit
 
 /** Timing of one capture. Defaults follow CLAUDE.md: about 5 s RSSI, about 10 s GPS, 5 min session. */
 data class CaptureConfig(
@@ -133,6 +134,8 @@ data class UiState(
     val myLocation: MyLocation? = null,
     val gps: GpsStatus = GpsStatus.Unavailable(GpsUnavailableReason.NOT_STARTED),
     val calibration: RssiDistanceModel = RssiDistanceModel(),
+    /** Display unit for every length; the values themselves stay in meters. */
+    val unit: LengthUnit = LengthUnit.METERS,
     val result: ResultState? = null,
     val warnings: Set<Warning> = emptySet(),
     val problem: Problem? = null,
@@ -167,6 +170,7 @@ sealed interface UiEvent {
     data class SetOfflineMode(val enabled: Boolean) : UiEvent
     data class SetCalibration(val txPower: Double, val pathLossExponent: Double) : UiEvent
     data object ResetCalibration : UiEvent
+    data class SetUnit(val unit: LengthUnit) : UiEvent
     data class SetCompassActive(val active: Boolean) : UiEvent
     data object DismissProblem : UiEvent
 }

@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -19,7 +20,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.vincentmichael089.rssidepth.R
 import io.github.vincentmichael089.rssidepth.demo.DemoHook
 import io.github.vincentmichael089.rssidepth.demo.NoDemoHook
+import io.github.vincentmichael089.rssidepth.format.UnitFormatter
 import io.github.vincentmichael089.rssidepth.ui.map.MapPane
+import io.github.vincentmichael089.rssidepth.ui.theme.LocalUnitFormatter
 import io.github.vincentmichael089.rssidepth.ui.map.MapSettings
 
 /** Actions that may need a runtime permission first. Saved as ints across rotation. */
@@ -91,6 +94,9 @@ fun CaptureRoute(
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onEvent(UiEvent.SetLocationActive(false)) }
 
+    // One formatter for the whole screen; it follows the Settings choice of meters or feet.
+    val formatter = remember(state.unit) { UnitFormatter(state.unit) }
+    CompositionLocalProvider(LocalUnitFormatter provides formatter) {
     CaptureScreen(
         state = state,
         widthClass = widthClass,
@@ -120,6 +126,7 @@ fun CaptureRoute(
             { MapSettings(state.offlineMode, { viewModel.onEvent(UiEvent.SetOfflineMode(it)) }) }
         } else null,
     )
+    }
 
     if (showReason && pendingAction != NO_ACTION) {
         PermissionReasonDialog(

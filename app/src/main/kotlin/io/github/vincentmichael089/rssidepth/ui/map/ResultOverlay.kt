@@ -21,16 +21,18 @@ import org.osmdroid.views.overlay.Overlay
 data class MapDevice(val id: Int, val isKnown: Boolean, val label: String, val position: GeoPoint)
 
 /**
- * Draws the triangle P1-P3, round depth-labelled dots, the optional meter grid and the scale bar
+ * Draws the triangle P1-P3, round depth-labelled dots, the optional distance grid and the scale bar
  * on top of the tiles. Dot overlap handling and hit testing live in the pure [MapMath].
  */
 class ResultOverlay(
     context: Context,
-    private val formatter: UnitFormatter,
+    formatter: UnitFormatter,
     private val onSelect: (Int?) -> Unit,
     private val onExpandedChange: (Set<Int>) -> Unit,
     private val onOrientation: (Float) -> Unit,
 ) : Overlay() {
+    /** Replaced when the user switches between meters and feet. */
+    var formatter: UnitFormatter = formatter
     var triangle: List<GeoPoint> = emptyList()
     var devices: List<MapDevice> = emptyList()
     var selectedId: Int? = null
@@ -218,11 +220,11 @@ class ResultOverlay(
         c.restore()
     }
 
-    /** Draws the meter grid (turning with the map, so it stays aligned with north) and returns its step. */
+    /** Draws the distance grid (turning with the map, so it stays aligned with north) and returns its step. */
     private fun drawGrid(c: Canvas, osmv: MapView, proj: org.osmdroid.views.Projection, mpp: Double): Double? {
         val origin = triangle.firstOrNull() ?: osmv.mapCenter as GeoPoint
         val o = proj.toPixels(origin, Point())
-        val step = MapMath.niceLength(mpp * dp(48f)).takeIf { it > 0 } ?: return null
+        val step = MapMath.niceLength(mpp * dp(48f), formatter.unit).takeIf { it > 0 } ?: return null
         val stepPx = (step / mpp).toFloat()
         if (stepPx < dp(8f)) return null
         // A rotated map shows corners outside the unrotated screen rectangle: cover the diagonal.
@@ -235,7 +237,7 @@ class ResultOverlay(
     }
 
     private fun drawScaleBar(c: Canvas, osmv: MapView, mpp: Double) {
-        val length = MapMath.niceLength(mpp * dp(120f))
+        val length = MapMath.niceLength(mpp * dp(120f), formatter.unit)
         if (length <= 0) return
         val widthPx = (length / mpp).toFloat()
         val x0 = dp(12f)

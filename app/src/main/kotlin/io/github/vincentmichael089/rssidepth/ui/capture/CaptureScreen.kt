@@ -67,6 +67,7 @@ import io.github.vincentmichael089.rssidepth.R
 import io.github.vincentmichael089.rssidepth.domain.DeviceFailure
 import io.github.vincentmichael089.rssidepth.ui.theme.DeviceColors
 import io.github.vincentmichael089.rssidepth.domain.RssiDistanceModel
+import io.github.vincentmichael089.rssidepth.format.LengthUnit
 import io.github.vincentmichael089.rssidepth.ui.theme.LocalUnitFormatter
 
 /** Minimum touch target for capture buttons: gloves, dirty or cracked screens. */
@@ -173,6 +174,7 @@ fun CaptureScreen(
             onDemoChange = onDemoChange,
             mapSettings = mapSettings,
             calibration = state.calibration,
+            unit = state.unit,
             onEvent = onEvent,
             onDismiss = { showSettings = false },
         )
@@ -572,7 +574,7 @@ fun SettingsGearIcon(color: androidx.compose.ui.graphics.Color) {
 /**
  * Settings in a modal bottom sheet (it is centred and width-limited on wide screens). Holds the
  * guide, offline mode with "Save this area", the known-devices opt-in and, in debug builds, demo mode.
- * Distance calibration is here too; units will get their own section later.
+ * Units and distance calibration have their own sections.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -584,6 +586,7 @@ private fun SettingsSheet(
     onDemoChange: (Boolean) -> Unit,
     mapSettings: (@Composable () -> Unit)?,
     calibration: RssiDistanceModel,
+    unit: LengthUnit,
     onEvent: (UiEvent) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -594,6 +597,8 @@ private fun SettingsSheet(
         SettingsContent(
             knownDevices, onToggleKnown, demoAvailable, demoActive, onDemoChange, mapSettings,
             calibration = calibration,
+            unit = unit,
+            onUnitChange = { onEvent(UiEvent.SetUnit(it)) },
             onCalibrationChange = { tx, n -> onEvent(UiEvent.SetCalibration(tx, n)) },
             onCalibrationReset = { onEvent(UiEvent.ResetCalibration) },
         )
@@ -609,6 +614,8 @@ fun SettingsContent(
     onDemoChange: (Boolean) -> Unit,
     mapSettings: (@Composable () -> Unit)?,
     calibration: RssiDistanceModel = RssiDistanceModel(),
+    unit: LengthUnit = LengthUnit.METERS,
+    onUnitChange: (LengthUnit) -> Unit = {},
     onCalibrationChange: (Double, Double) -> Unit = { _, _ -> },
     onCalibrationReset: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -620,6 +627,7 @@ fun SettingsContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(stringResource(R.string.action_settings), style = MaterialTheme.typography.headlineSmall)
+        UnitSection(unit, onUnitChange)
         GuideSection(guideExpanded) { guideExpanded = !guideExpanded }
         CalibrationSection(calibration, onCalibrationChange, onCalibrationReset)
         mapSettings?.invoke()
@@ -650,7 +658,7 @@ private fun GuideSection(expanded: Boolean, onToggle: () -> Unit) {
             }
             if (expanded) {
                 Text(stringResource(R.string.guide_1))
-                Text(stringResource(R.string.guide_2))
+                Text(stringResource(R.string.guide_2, LocalUnitFormatter.current.formatApprox(15.0)))
                 Text(stringResource(R.string.guide_3), fontWeight = FontWeight.Bold)
                 Text(stringResource(R.string.guide_4), Modifier.padding(bottom = 12.dp))
             }
