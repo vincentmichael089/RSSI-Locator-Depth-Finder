@@ -131,4 +131,7 @@ Status: execution started 2026-11-16. Work milestone by milestone; stop and repo
 - Height offset per point: hidden from the UI on 2026-11-19 (user decision: GPS/RSSI noise dwarfs it).
   Domain support stays (offset defaults to 0, tests kept). Re-enable if very uneven rubble (2 m+) matters.
 - Units setting: meters / feet (see Units).
+- Better triangle than GPS (step counting + compass, typed-in distances, ARCore): not needed, the app is a
+  proof of concept and GPS accuracy is accepted (user decision 2026-11-20). Simulated with GPS σ 3 m, depth is
+  typically about 1.5 to 1.8 m off and the spot on the map about 3 m off (docs/triangle-size.md).
 - Hot/cold mode: single signal meter to find one device by walking closer (e.g. lost earphones).
