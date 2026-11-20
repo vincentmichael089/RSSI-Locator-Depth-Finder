@@ -85,6 +85,16 @@ Status: execution started 2026-11-16. Work milestone by milestone; stop and repo
 - Must stay usable at font scale 200% and in bright sunlight (high contrast) and in dark theme.
 - Compose previews and screenshot tests at small phone (360x640 dp), large phone, landscape, foldable, tablet, font 200%.
 
+## Visual design
+- Spacing on a 4/8 dp grid only (4, 8, 12, 16, 24, 32, 48). Related items closer together, unrelated groups about twice as far apart.
+- At most 4 text sizes and 2 weights across the app, from the theme's typography; no ad-hoc sizes.
+- Values more prominent than their labels: "1.8 m" bigger/bolder than "Depth"; the GPS accuracy number more visible than the word "Accuracy". Use tabular (monospaced) digits for changing numbers so they don't jitter.
+- Hierarchy through size, weight and colour, not everything bold. Secondary text uses the theme's onSurfaceVariant, never by lowering contrast below WCAG AA (sunlight).
+- Strong colours only where they mean something: error red for failures, known/unknown dot colours, the primary action button.
+- Every state designed: empty (before P1, with a one-line hint), recording (progress), error (what to do next), result.
+- Primary action in thumb reach at the bottom (already so); never hide key results behind extra taps.
+- Not for this app (rescue tool): celebration animations, sparkles, glow, glass/blur effects, gamification. Touch targets stay at 56 dp, not 44.
+
 ## Privacy and security
 - No accounts, analytics, crash reporting SDKs, cloud or sharing. Data stays in memory, cleared on session end.
 - Permissions only: `BLUETOOTH_SCAN` (12+), `ACCESS_FINE_LOCATION` (foreground only),
