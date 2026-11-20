@@ -14,7 +14,20 @@ import kotlin.math.sqrt
  * consistent (noisy readings); the exact tetrahedron remains the primary path.
  */
 internal object TrilaterationFit {
-    class Fit(val point: Vec3, val rmsResidualMeters: Double)
+    /**
+     * [atSurface] is true when the constrained optimum sits on the z = 0 limit, i.e. no
+     * consistent point lies below the P1 level and the depth is only known to be >= 0.
+     */
+    class Fit(val point: Vec3, val rmsResidualMeters: Double) {
+        val atSurface: Boolean get() = point.z > -SURFACE_EPSILON_METERS
+    }
+
+    /**
+     * The projection sets z to exactly 0.0, so a pinned fit is exact. 1 micrometer only adds slack
+     * for a free optimum that converges onto the plane from below; it is far below any physical
+     * meaning, so a genuinely shallow device (even 1 cm) is never flagged.
+     */
+    const val SURFACE_EPSILON_METERS = 1e-6
 
     private const val MAX_ITERATIONS = 200
     private const val MAX_DAMPING_TRIES = 12

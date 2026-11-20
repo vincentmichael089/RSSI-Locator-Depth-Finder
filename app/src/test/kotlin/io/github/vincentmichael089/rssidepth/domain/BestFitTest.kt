@@ -14,12 +14,17 @@ class BestFitTest {
     private fun captured(index: Int, rssi: Double) = CapturedPoint(
         AggregatedFix(projection.toGeo(spots[index]), 3.0, 10),
         mapOf("d" to rssi),
+        heightOffsetMeters = heights[index],
     )
+
+    /** Standing heights relative to P1; flat unless a test sets them. */
+    private var heights = listOf(0.0, 0.0, 0.0)
 
     private fun distance(index: Int, x: Double, y: Double, depth: Double): Double {
         val dx = spots[index].east - x
         val dy = spots[index].north - y
-        return sqrt(dx * dx + dy * dy + depth * depth)
+        val dz = depth + heights[index] // the device is `depth` below P1, the spot is `heights` above it
+        return sqrt(dx * dx + dy * dy + dz * dz)
     }
 
     private fun estimate(rssi: List<Double>): DeviceEstimate =
@@ -51,26 +56,67 @@ class BestFitTest {
     @Test
     fun theFitNeverGoesAboveTheP1Level() {
         val pts = listOf(Vec3(0.0, 0.0, 0.0), Vec3(8.0, 0.0, 0.0), Vec3(0.0, 8.0, 0.0))
-        // Distances that a point slightly above the plane would fit best.
-        val fit = TrilaterationFit.fit(pts, listOf(2.0, 7.0, 7.0), TrilaterationFit.defaultSeeds(pts, listOf(2.0, 7.0, 7.0)))!!
+        val d = listOf(2.0, 7.0, 7.0)
+        val fit = TrilaterationFit.fit(pts, d, TrilaterationFit.defaultSeeds(pts, d))!!
         assertThat(fit.point.z).isAtMost(0.0)
     }
 
     @Test
-    fun nearlyConsistentNoisyReadingsGiveAnExplicitBestFit() {
-        // Find a noisy case the exact tetrahedron rejects, then check the fallback is explicit.
+    fun aFitPinnedAtTheSurfaceLimitIsFlagged() {
+        // Distances too short for any point below the plane: the best fit lies in the plane (z = 0).
+        val pts = listOf(Vec3(0.0, 0.0, 0.0), Vec3(8.0, 0.0, 0.0), Vec3(0.0, 8.0, 0.0))
+        val d = listOf(1.0, 1.0, 1.0)
+        val fit = TrilaterationFit.fit(pts, d, TrilaterationFit.defaultSeeds(pts, d))!!
+        assertThat(fit.point.z).isEqualTo(0.0)
+        assertThat(fit.atSurface).isTrue()
+    }
+
+    @Test
+    fun aFitBelowGroundIsNotSurfaceLimitedEvenWhenShallow() {
+        val pts = listOf(Vec3(0.0, 0.0, 0.0), Vec3(8.2, 0.4, 0.0), Vec3(-0.3, 7.7, 0.0))
+        val truth = Vec3(3.0, 2.5, -0.01) // only 1 cm deep
+        val d = pts.map { it.distanceTo(truth) }
+        val fit = TrilaterationFit.fit(pts, d, TrilaterationFit.defaultSeeds(pts, d))!!
+        assertThat(fit.atSurface).isFalse()
+    }
+
+    @Test
+    fun noisyShallowFlatReadingsAreSurfaceLimited() {
+        // On flat ground inconsistent edges put the optimum in the base plane: depth is unknown, not 0 m.
         var found: DeviceEstimate.Estimated? = null
         val rng = Random(7)
         for (i in 0 until 500) {
-            val rssi = noiseFree(3.0, 2.5, 1.0).map { it + rng.nextGaussian() * 2.0 }
-            val e = estimate(rssi)
+            val e = estimate(noiseFree(3.0, 2.5, 1.0).map { it + rng.nextGaussian() * 2.0 })
+            if (e is DeviceEstimate.Estimated && e.quality is EstimateQuality.SurfaceLimited) { found = e; break }
+        }
+        val s = found!!
+        val q = s.quality as EstimateQuality.SurfaceLimited
+        assertThat(s.depthMeters).isEqualTo(0.0)
+        assertThat(q.rmsResidualMeters).isGreaterThan(0.0)
+        assertThat(q.uncertaintyMeters).isAtLeast(q.rmsResidualMeters)
+    }
+
+    @Test
+    fun nearlyConsistentReadingsBelowGroundGiveAnExplicitBestFit() {
+        // On sloped ground (height offsets) a noisy case can have its best fit below ground: BestFit.
+        heights = listOf(0.0, 2.0, -1.5)
+        var found: DeviceEstimate.Estimated? = null
+        val rng = Random(7)
+        for (i in 0 until 500) {
+            val e = estimate(noiseFree(3.0, 2.5, 1.0).map { it + rng.nextGaussian() * 2.0 })
             if (e is DeviceEstimate.Estimated && e.quality is EstimateQuality.BestFit) { found = e; break }
         }
         val best = found!!
         val q = best.quality as EstimateQuality.BestFit
         assertThat(q.rmsResidualMeters).isGreaterThan(0.0)
         assertThat(q.uncertaintyMeters).isAtLeast(q.rmsResidualMeters)
-        assertThat(best.depthMeters).isAtLeast(0.0)
+        assertThat(best.depthMeters).isGreaterThan(0.0)
+    }
+
+    @Test
+    fun exactResultsAreNeverSurfaceLimited() {
+        val e = estimate(noiseFree(3.0, 2.5, 0.2)) as DeviceEstimate.Estimated
+        assertThat(e.quality).isInstanceOf(EstimateQuality.Exact::class.java)
     }
 
     @Test

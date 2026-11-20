@@ -48,6 +48,14 @@ sealed interface EstimateQuality {
      * the RSSI-noise propagation with the fit's [rmsResidualMeters].
      */
     data class BestFit(override val uncertaintyMeters: Double, val rmsResidualMeters: Double) : EstimateQuality
+
+    /**
+     * A best fit whose optimum was pushed against the surface limit (depth >= 0): noise left no
+     * consistent point below ground (on flat ground the best fit is then in the base plane). The depth is then only "somewhere from 0 m down" and
+     * [DeviceEstimate.Estimated.depthMeters] (0) must not be shown as a measurement; the
+     * horizontal position is still the best fit. [uncertaintyMeters] is as for [BestFit].
+     */
+    data class SurfaceLimited(override val uncertaintyMeters: Double, val rmsResidualMeters: Double) : EstimateQuality
 }
 
 sealed interface DeviceEstimate {
@@ -170,10 +178,12 @@ class DepthEstimator(
                 }
                 apex = fit.point
                 val sigma = depthSigma(frame, d)
-                quality = EstimateQuality.BestFit(
-                    uncertaintyMeters = sqrt(sigma * sigma + fit.rmsResidualMeters * fit.rmsResidualMeters),
-                    rmsResidualMeters = fit.rmsResidualMeters,
-                )
+                val uncertainty = sqrt(sigma * sigma + fit.rmsResidualMeters * fit.rmsResidualMeters)
+                quality = if (fit.atSurface) {
+                    EstimateQuality.SurfaceLimited(uncertainty, fit.rmsResidualMeters)
+                } else {
+                    EstimateQuality.BestFit(uncertainty, fit.rmsResidualMeters)
+                }
             }
         }
         val local = LocalPoint(apex.x, apex.y)

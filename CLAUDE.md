@@ -29,7 +29,8 @@ Status: execution started 2026-11-16. Work milestone by milestone; stop and repo
 - Noisy readings: the exact tetrahedron result is used when the six edges are consistent. When they are
   nearly consistent (noise), fall back to a least-squares best-fit 3D position and report depth with a
   confidence range (e.g. "3.2 m ± 0.8"). Fail only when readings are clearly impossible. The fallback is
-  explicit in the result type, never a silent `abs()`.
+  explicit in the result type, never a silent `abs()`. If the fit ends pinned at the surface limit (z = 0)
+  the quality is `SurfaceLimited` and the UI shows "Depth uncertain, could be deeper", never "0 m".
 - Return explicit results (sealed class), never hide bad geometry with `abs()`. Cases to surface:
   triangle inequality violated, `hy² < h²`, collinear points, NaN input, device missing at a point.
 
