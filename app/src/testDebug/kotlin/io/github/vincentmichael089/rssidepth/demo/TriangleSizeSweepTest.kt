@@ -23,6 +23,9 @@ import kotlin.math.abs
  * the SWEEP lines in the test output (in the XML report of this class under build/test-results). The
  * results are written up in docs/triangle-size.md.
  *
+ * Depth error statistics cover only the estimates with a known depth; surface-limited ones
+ * ("Depth uncertain, could be deeper") are counted in their own column.
+ *
  * Variants: (A) both noise sources, targets at their fixed positions near P1; (B) both noise
  * sources, targets shifted so their centre is under the triangle's centre; (C) RSSI noise only
  * (perfect GPS), targets as in A.
@@ -38,6 +41,8 @@ class TriangleSizeSweepTest {
     private class Row(
         val side: Double,
         val successRate: Double,
+        /** Share of located estimates that are surface-limited (depth unknown); not in the depth errors. */
+        val surfaceLimitedRate: Double,
         val median: Double,
         val p90: Double,
         val worst: Double,
@@ -46,8 +51,8 @@ class TriangleSizeSweepTest {
         val poorRate: Double,
     ) {
         fun markdown() =
-            "| %.0f | %.0f%% | %.2f | %.2f | %.2f | %.2f | %.2f | %.0f%% |".format(
-                side, successRate * 100, median, p90, worst, medianHorizontal, meanStated, poorRate * 100,
+            "| %.0f | %.0f%% | %.0f%% | %.2f | %.2f | %.2f | %.2f | %.2f | %.0f%% |".format(
+                side, successRate * 100, surfaceLimitedRate * 100, median, p90, worst, medianHorizontal, meanStated, poorRate * 100,
             )
     }
 
@@ -59,6 +64,7 @@ class TriangleSizeSweepTest {
         val horizontal = mutableListOf<Double>()
         val stated = mutableListOf<Double>()
         var located = 0
+        var surfaceLimited = 0
         var poor = 0
         for (seed in 1..SEEDS) {
             val offset = if (centred) {
@@ -75,18 +81,24 @@ class TriangleSizeSweepTest {
                 val outcome = run.outcomes.getValue(key)
                 if (outcome !is DeviceOutcome.Located) continue
                 located++
-                errors += abs(outcome.depthMeters - depth)
-                stated += outcome.uncertaintyMeters
                 val target = run.scenario.targets.first { it.key == key }
                 horizontal += LocalProjection.haversine(
                     outcome.position, projection.toGeo(LocalPoint(target.east, target.north)),
                 )
+                // Depth unknown ("could be deeper"): counted separately, not as a 0 m depth error.
+                if (outcome.isSurfaceLimited) {
+                    surfaceLimited++
+                    continue
+                }
+                errors += abs(outcome.depthMeters - depth)
+                stated += outcome.uncertaintyMeters
             }
         }
         val e = errors.sorted()
         return Row(
             side = side,
             successRate = located.toDouble() / (SEEDS * truth.size),
+            surfaceLimitedRate = surfaceLimited.toDouble() / located,
             median = e[e.size / 2],
             p90 = e[e.size * 9 / 10],
             worst = e.last(),
@@ -98,8 +110,8 @@ class TriangleSizeSweepTest {
 
     private fun table(title: String, rows: List<Row>) {
         println("SWEEP $title")
-        println("SWEEP | side (m) | located | median depth err (m) | p90 (m) | worst (m) | median horizontal err (m) | mean stated ± (m) | GPS-poor warning |")
-        println("SWEEP |---|---|---|---|---|---|---|---|")
+        println("SWEEP | side (m) | located | surface-limited | median depth err (m) | p90 (m) | worst (m) | median horizontal err (m) | mean stated ± (m) | GPS-poor warning |")
+        println("SWEEP |---|---|---|---|---|---|---|---|---|---|")
         rows.forEach { println("SWEEP " + it.markdown()) }
     }
 

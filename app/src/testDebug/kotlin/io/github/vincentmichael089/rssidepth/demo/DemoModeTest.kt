@@ -63,6 +63,7 @@ class DemoModeTest {
         val truth = mapOf("demo-a" to 1.5, "demo-b" to 3.0, "demo-c" to 5.0)
         val located = truth.keys.associateWith { 0 }.toMutableMap()
         var bestFit = 0
+        var surfaceLimited = 0
         val errors = mutableListOf<Double>()
         val stated = mutableListOf<Double>()
         val horizontal = mutableListOf<Double>()
@@ -74,6 +75,7 @@ class DemoModeTest {
                 if (outcome is DeviceOutcome.Located) {
                     located[key] = located.getValue(key) + 1
                     if (outcome.isBestFit) bestFit++
+                    if (outcome.isSurfaceLimited) { surfaceLimited++; continue }
                     errors += abs(outcome.depthMeters - depth)
                     stated += outcome.uncertaintyMeters
                     val target = s.scenario.targets.first { it.key == key }
@@ -86,7 +88,7 @@ class DemoModeTest {
         }
         errors.sort()
         val rates = located.mapValues { it.value.toDouble() / seeds }
-        println("STATS demo seeds=$seeds rates=$rates bestFit=$bestFit median=${"%.2f".format(errors[errors.size / 2])} meanStated=${"%.2f".format(stated.average())} meanError=${"%.2f".format(errors.average())} medianHorizontal=${"%.2f".format(horizontal.sorted()[horizontal.size / 2])} p90=${"%.2f".format(errors[errors.size * 9 / 10])} max=${"%.2f".format(errors.last())}")
+        println("STATS demo seeds=$seeds rates=$rates bestFit=$bestFit surfaceLimited=$surfaceLimited median=${"%.2f".format(errors[errors.size / 2])} meanStated=${"%.2f".format(stated.average())} meanError=${"%.2f".format(errors.average())} medianHorizontal=${"%.2f".format(horizontal.sorted()[horizontal.size / 2])} p90=${"%.2f".format(errors[errors.size * 9 / 10])} max=${"%.2f".format(errors.last())}")
         rates.values.forEach { assertThat(it).isAtLeast(DEMO_SUCCESS_RATE_BOUND) }
         assertThat(errors[errors.size * 9 / 10]).isAtMost(DEMO_P90_ERROR_BOUND)
     }
