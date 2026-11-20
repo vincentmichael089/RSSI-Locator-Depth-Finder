@@ -62,4 +62,13 @@ class ContrastTest {
             assertThat(contrast(scheme.primary, scheme.primaryContainer)).isAtLeast(3.0)
         }
     }
+
+    @Test
+    fun secondaryTextMeetsAaOnEverySurfaceItIsUsedOn() {
+        for (scheme in listOf(LightColors, DarkColors)) {
+            for (bg in listOf(scheme.surface, scheme.background, scheme.surfaceContainerHighest, scheme.secondaryContainer)) {
+                assertThat(contrast(scheme.onSurfaceVariant, bg)).isAtLeast(4.5)
+            }
+        }
+    }
 }

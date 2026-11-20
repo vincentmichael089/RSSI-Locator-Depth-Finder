@@ -71,7 +71,11 @@ fun CalibrationSection(
     Card(modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.calibration_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.calibration_explanation), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(R.string.calibration_explanation),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             val preset = CalibrationRules.presetFor(calibration.pathLossExponent)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -90,7 +94,7 @@ fun CalibrationSection(
                                 ),
                             )
                         },
-                        modifier = Modifier.heightIn(min = 48.dp),
+                        modifier = Modifier.heightIn(min = CaptureButtonMinHeight),
                     )
                 }
                 FilterChip(
@@ -98,7 +102,7 @@ fun CalibrationSection(
                     onClick = {},
                     enabled = preset == null,
                     label = { Text(stringResource(R.string.calibration_preset_custom)) },
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    modifier = Modifier.heightIn(min = CaptureButtonMinHeight),
                 )
             }
 

@@ -64,6 +64,8 @@ import io.github.vincentmichael089.rssidepth.ui.capture.DeviceOutcome
 import io.github.vincentmichael089.rssidepth.ui.capture.UiEvent
 import io.github.vincentmichael089.rssidepth.ui.capture.UiState
 import io.github.vincentmichael089.rssidepth.ui.theme.LocalUnitFormatter
+import io.github.vincentmichael089.rssidepth.ui.theme.emphasizedValue
+import androidx.compose.ui.text.AnnotatedString
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
@@ -399,10 +401,10 @@ fun MapPaneLayout(
 private val EndButtonsInset = 72.dp
 
 /** The scale bar label sits at about this height above the bottom; the callout stays above it. */
-private val CalloutBottomInset = 110.dp
+private val CalloutBottomInset = 112.dp
 
 /** The attribution pill is about 20 dp tall at the bottom edge; the button stack sits above it. */
-private val AttributionInset = 28.dp
+private val AttributionInset = 32.dp
 
 /**
  * GPS status as a small translucent dark container with a status dot, readable on any tiles and in
@@ -418,21 +420,23 @@ fun GpsStatusOverlay(status: GpsStatus, onClick: () -> Unit, modifier: Modifier 
         GpsDot.AMBER -> Color(0xFFFFB300)
         GpsDot.GREY -> Color(0xFFB0B0B0)
     }
-    val text = when (status) {
-        is GpsStatus.Searching ->
+    val text: AnnotatedString = when (status) {
+        is GpsStatus.Searching -> AnnotatedString(
             if (status.satellites == null) stringResource(R.string.gps_ov_searching)
-            else pluralStringResource(R.plurals.gps_ov_searching_sats, status.satellites, status.satellites)
-        is GpsStatus.Ready -> stringResource(R.string.gps_ov_accuracy, fmt.formatAccuracy(status.accuracyMeters))
-        GpsStatus.Paused -> stringResource(R.string.gps_ov_paused)
-        is GpsStatus.Unavailable ->
+            else pluralStringResource(R.plurals.gps_ov_searching_sats, status.satellites, status.satellites),
+        )
+        is GpsStatus.Ready -> emphasizedValue(R.string.gps_ov_accuracy, fmt.formatAccuracy(status.accuracyMeters))
+        GpsStatus.Paused -> AnnotatedString(stringResource(R.string.gps_ov_paused))
+        is GpsStatus.Unavailable -> AnnotatedString(
             if (status.reason == GpsUnavailableReason.GPS_OFF) stringResource(R.string.gps_ov_off)
-            else stringResource(R.string.gps_ov_start)
+            else stringResource(R.string.gps_ov_start),
+        )
     }
-    val description = stringResource(R.string.gps_ov_description, text)
+    val description = stringResource(R.string.gps_ov_description, text.text)
     val shape = RoundedCornerShape(16.dp)
     val base = modifier.semantics { contentDescription = description }
     Surface(
-        modifier = if (tappable) base.heightIn(min = 48.dp) else base,
+        modifier = if (tappable) base.heightIn(min = 56.dp) else base,
         onClick = onClick,
         enabled = tappable,
         shape = shape,
@@ -465,7 +469,7 @@ private fun MapLegend(modifier: Modifier, dotsOnly: Boolean) {
         Row(
             Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (dotsOnly) 10.dp else 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (dotsOnly) {
                 DeviceDot(isKnown = true)
@@ -613,11 +617,21 @@ fun MapSettings(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.map_offline_mode), style = MaterialTheme.typography.titleMedium)
-                    if (offline) Text(stringResource(R.string.map_offline_note), style = MaterialTheme.typography.bodyMedium)
+                    if (offline) {
+                        Text(
+                            stringResource(R.string.map_offline_note),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 Switch(checked = offline, onCheckedChange = onOffline)
             }
-            Text(stringResource(R.string.map_cache_note), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(R.string.map_cache_note),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -69,12 +69,14 @@ import io.github.vincentmichael089.rssidepth.ui.theme.DeviceColors
 import io.github.vincentmichael089.rssidepth.domain.RssiDistanceModel
 import io.github.vincentmichael089.rssidepth.format.LengthUnit
 import io.github.vincentmichael089.rssidepth.ui.theme.LocalUnitFormatter
+import io.github.vincentmichael089.rssidepth.ui.theme.emphasizedValue
+import io.github.vincentmichael089.rssidepth.ui.theme.tabular
 
 /** Minimum touch target for capture buttons: gloves, dirty or cracked screens. */
 internal val CaptureButtonMinHeight = 56.dp
 
-/** Height stepper buttons: 48 dp, the usual minimum touch target. */
-private val StepperButtonSize = 48.dp
+/** Height stepper buttons: same 56 dp touch target as the capture buttons. */
+private val StepperButtonSize = 56.dp
 
 /**
  * Stateless main screen. Compact width: map (when present) above the controls, all scrolling
@@ -131,7 +133,7 @@ fun CaptureScreen(
                     val description = stringResource(R.string.action_settings)
                     IconButton(
                         onClick = { showSettings = true },
-                        modifier = Modifier.size(48.dp).semantics { contentDescription = description },
+                        modifier = Modifier.size(CaptureButtonMinHeight).semantics { contentDescription = description },
                     ) { SettingsGearIcon(MaterialTheme.colorScheme.onSurface) }
                 },
             )
@@ -202,7 +204,7 @@ private fun Controls(
 ) {
     val collapse = shouldCollapsePoints(compact, state.result != null)
     var pointsExpanded by rememberSaveable { mutableStateOf(pointsExpandedInitially) }
-    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (!collapse) Text(stringResource(R.string.instructions), style = MaterialTheme.typography.bodyLarge)
         Banners(state, permissionDenied)
         // Collapsed: the result sits right under the map and the points are one expandable row.
@@ -229,8 +231,9 @@ private fun PointsSummary(state: UiState, expanded: Boolean, onToggle: () -> Uni
                 Text(stringResource(R.string.points_summary_title), style = MaterialTheme.typography.titleMedium)
                 worstAccuracy(state.points)?.let {
                     Text(
-                        stringResource(R.string.points_summary_accuracy, fmt.formatAccuracy(it)),
+                        emphasizedValue(R.string.points_summary_accuracy, fmt.formatAccuracy(it)),
                         style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -350,7 +353,7 @@ private fun ProgressButton(label: String, progress: Float?, modifier: Modifier =
             )
         }
     }
-    val textStyle = MaterialTheme.typography.titleMedium
+    val textStyle = MaterialTheme.typography.titleMedium.tabular()
     Box(
         modifier
             .heightIn(min = CaptureButtonMinHeight)
@@ -399,13 +402,13 @@ private fun PointRow(index: Int, point: PointState, anyCapturing: Boolean, onEve
     }
     val redoDescription = stringResource(R.string.point_redo_description, number)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Row(Modifier.heightIn(min = CaptureButtonMinHeight), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge.tabular())
             if (point.status == PointStatus.CAPTURED) {
                 TextButton(
                     onClick = { onEvent(UiEvent.RedoPoint(index)) },
                     enabled = !anyCapturing,
-                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = redoDescription },
+                    modifier = Modifier.heightIn(min = CaptureButtonMinHeight).semantics { contentDescription = redoDescription },
                 ) { Text(stringResource(R.string.point_redo)) }
             }
         }
@@ -423,8 +426,12 @@ private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -
     var failuresExpanded by rememberSaveable { mutableStateOf(failuresExpandedInitially) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.result_title), style = MaterialTheme.typography.titleMedium)
-            if (located.isEmpty() && unresolved.isEmpty()) Text(stringResource(R.string.result_empty))
+            Text(
+                stringResource(R.string.result_title),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (located.isEmpty() && unresolved.isEmpty()) Text(stringResource(R.string.result_empty), style = MaterialTheme.typography.bodyLarge)
             located.forEach { d ->
                 val selected = d.id == selectedId
                 val description = if (d.isSurfaceLimited) {
@@ -439,13 +446,13 @@ private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -
                         fmt.formatSpoken(d.depthMeters, d.uncertaintyMeters),
                     ) + if (d.isBestFit) ". " + stringResource(R.string.result_best_fit) else ""
                 }
-                // One compact row: colour dot, depth in bold, small tags. At least 48 dp for tapping.
+                // One compact row: colour dot, depth in bold, small tags. At least 56 dp for tapping.
                 Column(
                     Modifier.fillMaxWidth()
                         .clickable { onSelect(if (selected) null else d.id) }
                         .semantics(mergeDescendants = true) { contentDescription = description }
                         .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = CaptureButtonMinHeight)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -454,8 +461,7 @@ private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -
                         Text(
                             if (d.isSurfaceLimited) stringResource(R.string.result_depth_uncertain)
                             else fmt.formatWithUncertainty(d.depthMeters, d.uncertaintyMeters),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium.tabular(),
                             // The uncertain text is long: let it wrap instead of squeezing the "known" tag.
                             modifier = if (d.isSurfaceLimited) Modifier.weight(1f) else Modifier,
                         )
@@ -471,14 +477,14 @@ private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier
                                     .background(MaterialTheme.colorScheme.secondaryContainer, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
                             )
                         }
                     }
                     if (selected) {
                         Text(
-                            stringResource(R.string.result_position, fmt.formatLatLon(d.position.latitude, d.position.longitude)),
-                            style = MaterialTheme.typography.bodySmall,
+                            emphasizedValue(R.string.result_position, fmt.formatLatLon(d.position.latitude, d.position.longitude)),
+                            style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(start = 24.dp),
                         )
                     }
@@ -542,7 +548,11 @@ private fun KnownDevicesToggle(enabled: Boolean, onToggle: (Boolean) -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.known_toggle_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.known_toggle_reason), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(R.string.known_toggle_reason),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Switch(checked = enabled, onCheckedChange = onToggle)
     }
@@ -624,7 +634,7 @@ fun SettingsContent(
     var guideExpanded by rememberSaveable { mutableStateOf(guideExpandedInitially) }
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(stringResource(R.string.action_settings), style = MaterialTheme.typography.headlineSmall)
         UnitSection(unit, onUnitChange)
@@ -637,7 +647,11 @@ fun SettingsContent(
             Row(Modifier.fillMaxWidth().heightIn(min = CaptureButtonMinHeight), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.demo_toggle_title), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.demo_toggle_note), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(R.string.demo_toggle_note),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Switch(checked = demoActive, onCheckedChange = onDemoChange)
             }

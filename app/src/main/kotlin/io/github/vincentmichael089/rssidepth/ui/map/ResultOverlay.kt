@@ -63,6 +63,7 @@ class ResultOverlay(
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = sp(14f); color = 0xFF000000.toInt(); isFakeBoldText = true
+        fontFeatureSettings = "tnum" // equal-width digits, so depth labels do not jitter
     }
     private val textHalo = Paint(textPaint).apply {
         style = Paint.Style.STROKE; strokeWidth = dp(4f); color = 0xFFFFFFFF.toInt()
@@ -164,7 +165,7 @@ class ResultOverlay(
     /** The OSM attribution, bottom-right, always upright and never covered by other overlays. */
     private fun drawAttribution(c: Canvas, osmv: MapView) {
         val text = "\u00A9 OpenStreetMap contributors"
-        attributionPaint.textSize = dp(11f)
+        attributionPaint.textSize = dp(12f)
         val width = attributionPaint.measureText(text)
         val x = osmv.width - width - dp(10f)
         val y = osmv.height - dp(8f)

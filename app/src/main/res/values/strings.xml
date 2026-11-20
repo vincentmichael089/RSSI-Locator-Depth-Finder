@@ -12,7 +12,7 @@
     <string name="action_reset">Start over</string>
 
     <string name="result_title">Depth (assumed below)</string>
-    <string name="result_empty">No devices found.</string>
+    <string name="result_empty">No devices found. Check that Bluetooth is on for the other device, then record the points again.</string>
     <string name="result_known">known</string>
     <string name="result_position">Position: %1$s</string>
 
@@ -36,7 +36,7 @@
     <string name="known_toggle_title">Show my devices</string>
     <string name="known_toggle_reason">Mark devices paired with this phone in blue. Asks for Bluetooth permission.</string>
 
-    <string name="instructions">Walk to each point and press the button at the bottom. Stand still while it records. The result appears after point 3.</string>
+    <string name="instructions">Walk to each point, stand still and press the button below.</string>
 
     <string name="guide_title">How to use</string>
     <string name="guide_1">Finish all three points within about 5 minutes. Bluetooth addresses may change after that.</string>
