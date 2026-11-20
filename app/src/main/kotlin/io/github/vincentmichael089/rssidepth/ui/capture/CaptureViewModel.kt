@@ -317,6 +317,7 @@ class CaptureViewModel(
                 0, e.deviceKey in knownKeys, e.depthMeters, e.local, e.position, signals[e.deviceKey] ?: -100.0,
                 uncertaintyMeters = e.quality.uncertaintyMeters,
                 isBestFit = e.quality is EstimateQuality.BestFit,
+                isSurfaceLimited = e.quality is EstimateQuality.SurfaceLimited,
             )
         }
         val located = keyed.map { it.second }

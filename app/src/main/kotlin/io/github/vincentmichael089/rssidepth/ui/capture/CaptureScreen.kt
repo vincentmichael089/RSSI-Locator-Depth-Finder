@@ -422,11 +422,18 @@ private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -
             if (located.isEmpty() && unresolved.isEmpty()) Text(stringResource(R.string.result_empty))
             located.forEach { d ->
                 val selected = d.id == selectedId
-                val description = stringResource(
-                    if (d.isKnown) R.string.result_row_description_known else R.string.result_row_description_unknown,
-                    d.id,
-                    fmt.formatSpoken(d.depthMeters, d.uncertaintyMeters),
-                ) + if (d.isBestFit) ". " + stringResource(R.string.result_best_fit) else ""
+                val description = if (d.isSurfaceLimited) {
+                    stringResource(
+                        if (d.isKnown) R.string.result_row_description_known_uncertain else R.string.result_row_description_unknown_uncertain,
+                        d.id,
+                    )
+                } else {
+                    stringResource(
+                        if (d.isKnown) R.string.result_row_description_known else R.string.result_row_description_unknown,
+                        d.id,
+                        fmt.formatSpoken(d.depthMeters, d.uncertaintyMeters),
+                    ) + if (d.isBestFit) ". " + stringResource(R.string.result_best_fit) else ""
+                }
                 // One compact row: colour dot, depth in bold, small tags. At least 48 dp for tapping.
                 Column(
                     Modifier.fillMaxWidth()
@@ -440,15 +447,18 @@ private fun ResultCard(result: ResultState, selectedId: Int?, onSelect: (Int?) -
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DeviceDot(d.isKnown)
                         Text(
-                            fmt.formatWithUncertainty(d.depthMeters, d.uncertaintyMeters),
+                            if (d.isSurfaceLimited) stringResource(R.string.result_depth_uncertain)
+                            else fmt.formatWithUncertainty(d.depthMeters, d.uncertaintyMeters),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
+                            // The uncertain text is long: let it wrap instead of squeezing the "known" tag.
+                            modifier = if (d.isSurfaceLimited) Modifier.weight(1f) else Modifier,
                         )
                         // A subtle marker for estimates from noisy readings (the full text is in the description).
                         if (d.isBestFit) {
                             Text("\u2248", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Spacer(Modifier.weight(1f))
+                        if (!d.isSurfaceLimited) Spacer(Modifier.weight(1f))
                         if (d.isKnown) {
                             Text(
                                 stringResource(R.string.result_known),

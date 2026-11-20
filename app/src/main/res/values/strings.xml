@@ -107,6 +107,8 @@
     <string name="compass_north_up_only">North arrow. The map is north-up.</string>
     <string name="compass_follow">North arrow. The map follows the compass heading. Tap for north-up.</string>
     <string name="map_cache_note">Map areas you view while online are kept for offline use. Before going into the field, open and zoom around the area while you still have internet.</string>
+    <string name="result_depth_uncertain">Depth uncertain, could be deeper</string>
+    <string name="map_depth_unknown">?</string>
     <string name="result_best_fit">Best fit of noisy readings</string>
     <string name="list_and">and</string>
     <string name="result_group_missing">%1$s lost at %2$s. Redo the capture.</string>
@@ -123,4 +125,6 @@
     <string name="action_undo">Undo</string>
     <string name="result_row_description_known">Device %1$d, known, depth %2$s</string>
     <string name="result_row_description_unknown">Device %1$d, unknown, depth %2$s</string>
+    <string name="result_row_description_known_uncertain">Device %1$d, known, depth uncertain, could be deeper</string>
+    <string name="result_row_description_unknown_uncertain">Device %1$d, unknown, depth uncertain, could be deeper</string>
 </resources>

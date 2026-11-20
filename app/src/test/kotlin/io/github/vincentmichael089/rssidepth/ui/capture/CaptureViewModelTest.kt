@@ -562,6 +562,19 @@ class CaptureViewModelTest {
     }
 
     @Test
+    fun aDeviceAtTheSurfaceIsMarkedSurfaceLimitedAndNeverClaimsDepthZero() = runTest {
+        val vm = vm()
+        // On the ground: whole-dBm rounding makes the six edges slightly inconsistent, so the fit
+        // is pinned at the surface limit. A device clearly below ground stays a plain result.
+        val devices = mapOf("surface" to Triple(3.0, 2.0, 0.0), "deep" to Triple(4.0, 3.0, 5.0))
+        for (i in 0..2) captureAt(vm, i, devices)
+        vm.onEvent(UiEvent.Compute)
+        val located = vm.state.value.result!!.devices.filterIsInstance<DeviceOutcome.Located>()
+        assertThat(located.single { it.isSurfaceLimited }.depthMeters).isEqualTo(0.0)
+        assertThat(located.single { !it.isSurfaceLimited }.depthMeters).isWithin(1.0).of(5.0)
+    }
+
+    @Test
     fun resultListsLocatedDevicesShallowestFirstThenFailures() = runTest {
         val vm = vm()
         val all = mapOf(

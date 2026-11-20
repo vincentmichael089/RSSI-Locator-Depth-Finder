@@ -105,8 +105,9 @@ private val resultState = UiState(
         devices = listOf(
             DeviceOutcome.Located(1, true, 1.8, LocalPoint(4.0, 3.0), GeoPoint(-6.199973, 106.800036), -62.0, uncertaintyMeters = 0.3),
             DeviceOutcome.Located(2, false, 5.2, LocalPoint(8.0, 2.0), GeoPoint(-6.199982, 106.800072), -70.0, uncertaintyMeters = 1.2, isBestFit = true),
-            DeviceOutcome.Unresolved(3, false, DeviceFailure.MissingAtPoints(listOf(2))),
-            DeviceOutcome.Unresolved(4, false, DeviceFailure.Geometry(TetrahedronError.InconsistentEdges)),
+            DeviceOutcome.Located(3, false, 0.0, LocalPoint(2.0, 5.0), GeoPoint(-6.199955, 106.800018), -75.0, uncertaintyMeters = 1.5, isSurfaceLimited = true),
+            DeviceOutcome.Unresolved(4, false, DeviceFailure.MissingAtPoints(listOf(2))),
+            DeviceOutcome.Unresolved(5, false, DeviceFailure.Geometry(TetrahedronError.InconsistentEdges)),
         ),
         gpsPoor = false,
     ),

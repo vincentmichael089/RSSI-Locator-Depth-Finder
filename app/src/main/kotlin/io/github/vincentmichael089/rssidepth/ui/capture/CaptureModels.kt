@@ -99,6 +99,11 @@ sealed interface DeviceOutcome {
         val uncertaintyMeters: Double = 0.0,
         /** True when the depth is a least-squares best fit of noisy readings, not the exact solution. */
         val isBestFit: Boolean = false,
+        /**
+         * True when the fit ended at the surface limit: the depth is unknown ("could be deeper"),
+         * [depthMeters] (0) must not be shown as a measurement. The position is still the best fit.
+         */
+        val isSurfaceLimited: Boolean = false,
     ) : DeviceOutcome
 
     data class Unresolved(

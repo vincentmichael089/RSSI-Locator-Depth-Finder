@@ -272,6 +272,7 @@ fun MapPane(
     val noFixText = stringResource(R.string.my_location_none)
 
     val located = state.result?.devices.orEmpty().filterIsInstance<DeviceOutcome.Located>()
+    val depthUnknownLabel = stringResource(R.string.map_depth_unknown)
     val selected = located.firstOrNull { it.id == selectedDeviceId }
 
     MapPaneLayout(
@@ -306,7 +307,7 @@ fun MapPane(
                         ?.map { OsmGeoPoint(it.latitude, it.longitude) }
                     ?: emptyList()
                 overlay.devices = located.map {
-                    MapDevice(it.id, it.isKnown, fmt.format(it.depthMeters), OsmGeoPoint(it.position.latitude, it.position.longitude))
+                    MapDevice(it.id, it.isKnown, if (it.isSurfaceLimited) depthUnknownLabel else fmt.format(it.depthMeters), OsmGeoPoint(it.position.latitude, it.position.longitude))
                 }
                 overlay.myLocation = state.myLocation
                 overlay.heading = state.headingDegrees
