@@ -69,7 +69,6 @@ Status: execution started 2026-11-16. Work milestone by milestone; stop and repo
 - Online/offline hybrid via osmdroid: tiles viewed while online are cached passively (about 200 MB).
   NO bulk download or prefetch from tile.openstreetmap.org: the OSM tile policy forbids it and osmdroid throws
   TileSourcePolicyException (it crashed the app once). Proper user agent required. Outside cached tiles, meter grid.
-  Full offline maps for a region: candidate Mapsforge offline files (pending user decision, new libraries).
 - "Offline mode" switch blocks all network access.
 - Screen: map or grid, north arrow from compass, scale bar, triangle P1-P2-P3, each device as a round dot
   labelled with its depth only (e.g. "1.8 m"). Two colours only: known (paired) device vs unknown device,
@@ -128,11 +127,8 @@ Status: execution started 2026-11-16. Work milestone by milestone; stop and repo
   (and one parser for user input such as height offsets). Feet/meters setting is planned for later: adding it
   must only touch the formatter, the parser and a settings toggle. No `"m"` string literals scattered in UI code.
 
-## Backlog (out of scope)
-- Height offset per point: hidden from the UI on 2026-11-19 (user decision: GPS/RSSI noise dwarfs it).
-  Domain support stays (offset defaults to 0, tests kept). Re-enable if very uneven rubble (2 m+) matters.
-- Units setting: meters / feet (see Units).
-- Better triangle than GPS (step counting + compass, typed-in distances, ARCore): not needed, the app is a
-  proof of concept and GPS accuracy is accepted (user decision 2026-11-20). Simulated with GPS σ 3 m, depth is
-  typically about 1.5 to 1.8 m off and the spot on the map about 3 m off (docs/triangle-size.md).
-- Hot/cold mode: single signal meter to find one device by walking closer (e.g. lost earphones).
+## Dropped (user decision 2026-11-20, do not build)
+- Height offset UI (hidden 2026-11-19; domain support and tests stay, offset defaults to 0).
+- Better triangle than GPS (step counting + compass, typed-in distances, ARCore): the app is a proof of
+  concept and GPS accuracy is accepted. Simulated with GPS σ 3 m: see docs/triangle-size.md.
+- Hot/cold mode, Mapsforge offline map files.
