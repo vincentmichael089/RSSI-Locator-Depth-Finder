@@ -1,4 +1,4 @@
-# RSSI Depth Finder
+# RSSI Locator and Depth Finder
 
 An Android app that estimates where a Bluetooth device is, including **how deep** it is below the ground.
 The idea: help find people buried under rubble, who are likely close to their phone, watch or earbuds.
